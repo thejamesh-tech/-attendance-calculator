@@ -119,7 +119,7 @@
     <header>
       <h1>Attendance Recorder</h1>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-        <span id="rosterSourceBadge" class="badge">Source: Default</span>
+        <span id="rosterSourceBadge" class="badge">Source: None</span>
         <span id="rosterCountBadge" class="badge">Roster: 0</span>
         <button class="btn-secondary" onclick="openPinModal()">Update Roster</button>
       </div>
@@ -276,7 +276,7 @@
     const POSTER_KEY = 'attendance_poster_info_v1';
     const ROSTER_FILE_URL = './roster.txt';
 
-    let roster = loadLocalRoster();
+    let roster = emptyRoster();
     let currentType = '';
     let resolvedMerges = {};
     let rejectedPairs = new Set();
@@ -300,31 +300,8 @@
       }
     };
 
-    function defaultRoster() {
-      return {
-        9: [
-          'MR OLAMIDEX', 'YDK DOEVIL', 'MS CHERISH', 'DELIA VALMONT', 'SINCE DML',
-          'LAST PROMISE', 'HI DEE', 'OG SHINING', 'ELI JAH', 'BLACK NOIR'
-        ],
-        8: [
-          'RU DZZ', 'MRR PRINCE', 'TOXIC DESSYTAIWO', 'BHUT MESS', 'ASHFORD DIANNE',
-          'SMART SZN', 'ASHFORD CHASE', 'HIS EXCELLENCEY', 'SEXY SARAH', 'ALICE HUSSLA',
-          'CUMRADE EZIKIELCHAD', 'RASS DAWA', 'GHOSTT DOLLY', 'DEWARREN DARIN', 'JIMMY BLISS'
-        ],
-        7: [
-          'FIGHTER KING', 'MIKO VALMONT', 'MS ASANWA', 'CHIBOY LEO', 'MR REDINGTON',
-          'TRIPPLEB ROUND', 'ENZIE NAJEE', 'ELIAS CHAUKE', 'ASHFORD ANDREW', 'LITTLE MAZI',
-          'SIR HANDSOME', 'PRISCY LUXE', 'SHAYLA ADEX', 'SIR DAROLD', 'DECLAN LAROSLAV'
-        ]
-      };
-    }
-
-    function loadLocalRoster() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) return JSON.parse(raw);
-      } catch (e) {}
-      return defaultRoster();
+    function emptyRoster() {
+      return { 9: [], 8: [], 7: [] };
     }
 
     function loadPosterInfo() {
@@ -348,7 +325,7 @@
     function parseRosterText(text) {
       const lines = text.split(/\r?\n/);
       let activeRank = null;
-      const parsed = { 9: [], 8: [], 7: [] };
+      const parsed = emptyRoster();
 
       lines.forEach(raw => {
         const line = raw.trim();
@@ -374,16 +351,23 @@
     }
 
     async function initRosterFromFile() {
-      updateRosterBadges('Local/Default');
+      updateRosterBadges('None');
       try {
         const res = await fetch(`${ROSTER_FILE_URL}?t=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) return;
-        const text = await res.text();
-        const parsed = parseRosterText(text);
-        if (parsed[9].length || parsed[8].length || parsed[7].length) {
-          roster = parsed;
+        if (res.ok) {
+          const text = await res.text();
+          roster = parseRosterText(text);
           localStorage.setItem(STORAGE_KEY, JSON.stringify(roster));
           updateRosterBadges('roster.txt');
+          return;
+        }
+      } catch (e) {}
+
+      try {
+        const cached = localStorage.getItem(STORAGE_KEY);
+        if (cached) {
+          roster = JSON.parse(cached);
+          updateRosterBadges('Cached');
         }
       } catch (e) {}
     }
@@ -666,7 +650,6 @@
         else absent.push({ name, rank, foundIn });
       });
 
-      // Add poster to Present attendance if provided
       const rawPosterName = document.getElementById('posterName').value.trim();
       if (rawPosterName) {
         const posterClean = normalizeName(rawPosterName);
