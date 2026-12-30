@@ -1,144 +1,649 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<title>Attendance Calculator</title>
-<meta name="claude:search" content="Attendance calculator. Paste four name lists (First, P3, P5, Last) and it marks who is present or absent using the rule that a name in both P3 and P5 is present, or in one of them plus both First and Last.">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<style>
-:root{--bg:#f3f6f2;--card:#fff;--ink:#17231c;--mute:#5d6b62;--line:#d5ddd6;--ok:#1b7a4b;--okbg:#dff3e7;--no:#b3321f;--nobg:#fbe4e0;--acc:#17231c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111a15;--card:#1a2620;--ink:#e8f0ea;--mute:#98a89d;--line:#2d3d34;--ok:#6fdc9f;--okbg:#1d3a2a;--no:#ff9b8a;--nobg:#3d211c;--acc:#e8f0ea}}
-:root[data-theme="dark"]{--bg:#111a15;--card:#1a2620;--ink:#e8f0ea;--mute:#98a89d;--line:#2d3d34;--ok:#6fdc9f;--okbg:#1d3a2a;--no:#ff9b8a;--nobg:#3d211c;--acc:#e8f0ea}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Trebuchet MS",system-ui,sans-serif;padding:16px}
-main{max-width:640px;margin:0 auto}
-h1{font-size:1.6rem;margin:8px 0 4px}
-p.sub{margin:0 0 16px;color:var(--mute)}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-label{display:block;font-weight:700;margin-bottom:4px}
-textarea{width:100%;height:150px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);color:var(--ink);font:inherit;resize:vertical}
-textarea:focus,button:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
-.row{display:flex;gap:10px;margin:14px 0}
-button{flex:1;padding:14px;border-radius:10px;border:1px solid var(--acc);font:inherit;font-weight:700;cursor:pointer}
-#go{background:var(--acc);color:var(--bg)}
-#clr{background:transparent;color:var(--ink);border-color:var(--line)}
-.sum{display:flex;gap:10px;margin:8px 0}
-.sum div{flex:1;border-radius:10px;padding:10px;text-align:center;font-weight:700}
-.sum .p{background:var(--okbg);color:var(--ok)}.sum .a{background:var(--nobg);color:var(--no)}
-.sum b{display:block;font-size:1.8rem}
-.tbl{overflow-x:auto}
-table{width:100%;border-collapse:collapse;background:var(--card);border-radius:10px;overflow:hidden}
-th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
-td.c{text-align:center}
-.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:700;font-size:.9rem}
-.tag.p{background:var(--okbg);color:var(--ok)}.tag.a{background:var(--nobg);color:var(--no)}
-.why{color:var(--mute);font-size:.85rem;white-space:normal}
-.fix{color:var(--ok)}.warn{color:var(--no)}
-.empty{color:var(--mute);padding:12px 0}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Attendance Recorder</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-hover: #26354d;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 16px; }
+    .container { max-width: 960px; margin: 0 auto; }
+
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 24px; padding-bottom: 12px; border-bottom: 1px solid var(--border);
+      flex-wrap: wrap; gap: 10px;
+    }
+    header h1 { font-size: 1.4rem; font-weight: 700; }
+
+    button {
+      cursor: pointer; border: none; border-radius: 8px; padding: 10px 16px;
+      font-size: 0.9rem; font-weight: 600; transition: 0.15s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: var(--card-hover); }
+    .btn-success { background: var(--success); color: #052e16; }
+    .btn-sm { padding: 6px 10px; font-size: 0.8rem; }
+
+    .tile-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px; margin-top: 20px;
+    }
+    .tile {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 32px 20px; text-align: center; cursor: pointer; transition: 0.2s;
+    }
+    .tile:hover { background: var(--card-hover); border-color: var(--primary); transform: translateY(-2px); }
+    .tile-icon { font-size: 2rem; margin-bottom: 10px; }
+    .tile h2 { font-size: 1.15rem; margin-bottom: 6px; }
+    .tile p { font-size: 0.82rem; color: var(--muted); }
+
+    .hidden { display: none !important; }
+    .back-bar { margin-bottom: 16px; }
+
+    .input-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px; margin-bottom: 16px;
+    }
+    .box {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px;
+    }
+    .box label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.9rem; }
+    .box small { display: block; color: var(--muted); margin-bottom: 8px; font-size: 0.78rem; }
+    textarea, input[type="password"] {
+      width: 100%; background: #0f172a; color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+      font-size: 0.88rem; resize: vertical;
+    }
+    textarea:focus, input:focus { outline: 2px solid var(--primary); border-color: transparent; }
+
+    .warning-card {
+      background: rgba(245, 158, 11, 0.12); border: 1px solid var(--warning);
+      border-radius: 10px; padding: 12px; margin-bottom: 10px;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px;
+    }
+    .warning-card p { font-size: 0.88rem; }
+    .warning-actions { display: flex; gap: 8px; }
+
+    .results-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px; margin-top: 20px;
+    }
+    .output-box pre {
+      background: #0f172a; border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; font-family: ui-monospace, monospace; font-size: 0.85rem;
+      white-space: pre-wrap; max-height: 360px; overflow-y: auto; margin-top: 8px;
+    }
+    .output-header { display: flex; justify-content: space-between; align-items: center; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
+      display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      width: 100%; max-width: 640px; max-height: 90vh; overflow-y: auto; padding: 20px;
+    }
+    .modal h2 { margin-bottom: 10px; }
+    .modal-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 99px;
+      font-size: 0.75rem; font-weight: 600; background: var(--border); color: var(--text);
+    }
+  </style>
 </head>
 <body>
-<main>
-<h1>Attendance calculator</h1>
-<p class="sub">Paste one name per line in each box, then tap Mark attendance. Capital letters, extra spaces and small typos are handled for you.</p>
-<div class="grid">
-<div><label for="first">First</label><textarea id="first"></textarea></div>
-<div><label for="p3">P3</label><textarea id="p3"></textarea></div>
-<div><label for="p5">P5</label><textarea id="p5"></textarea></div>
-<div><label for="last">Last</label><textarea id="last"></textarea></div>
-</div>
-<div class="row"><button id="go">Mark attendance</button><button id="clr">Clear</button></div>
-<div id="out"><p class="empty">Results will show here.</p></div>
-</main>
-<script>
-const toks=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(Boolean).sort();
-function lev(a,b){const m=[];for(let i=0;i<=a.length;i++){m[i]=[i];}for(let j=1;j<=b.length;j++)m[0][j]=j;
-  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
-  return m[a.length][b.length]}
-function nameDist(x,y){
-  if(x.length!==y.length)return 99;
-  let t=0;
-  for(let i=0;i<x.length;i++){
-    if(x[i]===y[i])continue;
-    if(Math.min(x[i].length,y[i].length)<4)return 99;
-    const d=lev(x[i],y[i]);
-    if(d>(Math.max(x[i].length,y[i].length)>=8?2:1))return 99;
-    t+=d;
-  }
-  return t>2?99:t;
-}
-const overlap=(a,b)=>[...a].some(x=>b.has(x));
-function run(){
-  const ids=['first','p3','p5','last'];
-  const G=new Map();
-  ids.forEach(id=>{
-    document.getElementById(id).value.split(/\n|,/).forEach(r=>{
-      const raw=r.trim().replace(/\s+/g,' ');
-      const t=toks(raw);
-      if(!t.length)return;
-      const key=t.join(' ');
-      if(!G.has(key))G.set(key,{t,names:new Map(),lists:new Set(),note:''});
-      const g=G.get(key);g.names.set(raw,(g.names.get(raw)||0)+1);g.lists.add(id);
-    });
-  });
-  let gs=[...G.values()];
-  // find possible typo pairs: close names that never share a list (a typo of someone else's name, not a second person)
-  const cand=gs.map(()=>[]);
-  for(let i=0;i<gs.length;i++)for(let j=i+1;j<gs.length;j++){
-    const d=nameDist(gs[i].t,gs[j].t);
-    if(d<99&&!overlap(gs[i].lists,gs[j].lists)){cand[i].push([j,d]);cand[j].push([i,d]);}
-  }
-  const unsure=new Set();
-  gs.forEach((g,i)=>{
-    const c=cand[i];
-    for(let x=0;x<c.length;x++)for(let y=x+1;y<c.length;y++)
-      if(c[x][1]===c[y][1]&&overlap(gs[c[x][0]].lists,gs[c[y][0]].lists)){unsure.add(i);}
-  });
-  const parent=gs.map((_,i)=>i);
-  const find=i=>parent[i]===i?i:(parent[i]=find(parent[i]));
-  const lists=gs.map(g=>new Set(g.lists));
-  const pairs=[];cand.forEach((c,i)=>c.forEach(([j,d])=>{if(i<j)pairs.push([d,i,j])}));
-  pairs.sort((p,q)=>p[0]-q[0]).forEach(([d,i,j])=>{
-    if(unsure.has(i)||unsure.has(j))return;
-    const a=find(i),b=find(j);
-    if(a===b||overlap(lists[a],lists[b]))return;
-    parent[b]=a;lists[b].forEach(x=>lists[a].add(x));
-  });
-  const C=new Map();
-  gs.forEach((g,i)=>{
-    const r=find(i);
-    if(!C.has(r))C.set(r,{names:new Map(),lists:lists[r],unsure:[]});
-    const c=C.get(r);
-    g.names.forEach((n,k)=>c.names.set(k,(c.names.get(k)||0)+n));
-    if(unsure.has(i))c.unsure.push(i);
-  });
-  const rows=[...C.values()].map(c=>{
-    const sp=[...c.names.entries()].sort((a,b)=>b[1]-a[1]);
-    const name=sp[0][0];
-    const f=c.lists.has('first'),a=c.lists.has('p3'),b=c.lists.has('p5'),l=c.lists.has('last');
-    let present=false,why='';
-    if(a&&b){present=true;why='In P3 and P5'}
-    else if((a||b)&&f&&l){present=true;why='In '+(a?'P3':'P5')+' only, but in First and Last'}
-    else if(a||b){why='In '+(a?'P3':'P5')+' only, missing '+(!f&&!l?'First and Last':!f?'First':'Last')}
-    else{why='Not in P3 or P5'}
-    const spellings=[...new Set(sp.map(x=>x[0].toLowerCase()))];
-    let fix=spellings.length>1?'Typo merged: '+sp.map(x=>x[0]).join(' / '):'';
-    let warn='';
-    if(c.unsure.length){warn='Looks like another name here, so kept separate. Check the spelling.'}
-    return{name,f,a,b,l,present,why,fix,warn};
-  }).sort((x,y)=>x.name.localeCompare(y.name));
-  const out=document.getElementById('out');
-  if(!rows.length){out.innerHTML='<p class="empty">Add some names first.</p>';return}
-  const np=rows.filter(r=>r.present).length;
-  const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-  const d=v=>v?'✓':'–';
-  out.innerHTML='<div class="sum"><div class="p"><b>'+np+'</b>Present</div><div class="a"><b>'+(rows.length-np)+'</b>Absent</div></div>'+
-  '<div class="tbl"><table><tr><th>Name</th><th>Status</th><th>First</th><th>P3</th><th>P5</th><th>Last</th></tr>'+
-  rows.map(r=>'<tr><td>'+esc(r.name)+'<div class="why">'+r.why+'</div>'+(r.fix?'<div class="why fix">'+esc(r.fix)+'</div>':'')+(r.warn?'<div class="why warn">'+r.warn+'</div>':'')+'</td><td><span class="tag '+(r.present?'p">Present':'a">Absent')+'</span></td><td class="c">'+d(r.f)+'</td><td class="c">'+d(r.a)+'</td><td class="c">'+d(r.b)+'</td><td class="c">'+d(r.l)+'</td></tr>').join('')+
-  '</table></div>';
-}
-document.getElementById('go').onclick=run;
-document.getElementById('clr').onclick=()=>{['first','p3','p5','last'].forEach(i=>document.getElementById(i).value='');document.getElementById('out').innerHTML='<p class="empty">Results will show here.</p>'};
-</script>
+  <div class="container">
+    <header>
+      <h1>Attendance Recorder</h1>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span id="rosterSourceBadge" class="badge">Source: Default</span>
+        <span id="rosterCountBadge" class="badge">Roster: 0</span>
+        <button class="btn-secondary" onclick="openPinModal()">Update Roster</button>
+      </div>
+    </header>
+
+    <section id="homeView">
+      <p style="color:var(--muted); margin-bottom:10px;">Select an attendance type to begin.</p>
+      <div class="tile-grid">
+        <div class="tile" onclick="openSession('Training')">
+          <div class="tile-icon">🎯</div>
+          <h2>Training</h2>
+          <p>Attendance 1 & Attendance 2</p>
+        </div>
+        <div class="tile" onclick="openSession('Roadblock')">
+          <div class="tile-icon">🚧</div>
+          <h2>Roadblock</h2>
+          <p>Attendance 1 & Attendance 2</p>
+        </div>
+        <div class="tile" onclick="openSession('Checkpoint')">
+          <div class="tile-icon">🛡️</div>
+          <h2>Checkpoint</h2>
+          <p>Attendance 1 & Attendance 2</p>
+        </div>
+        <div class="tile" onclick="openSession('Patrol')">
+          <div class="tile-icon">🚓</div>
+          <h2>Patrol</h2>
+          <p>First, P3, P5 & Last</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="sessionView" class="hidden">
+      <div class="back-bar">
+        <button class="btn-secondary" onclick="goHome()">← All attendance</button>
+      </div>
+
+      <h2 id="sessionTitle" style="margin-bottom:4px;"></h2>
+      <p id="sessionSubtitle" style="color:var(--muted); font-size:0.88rem; margin-bottom:16px;"></p>
+
+      <div id="inputContainer" class="input-grid"></div>
+
+      <div style="display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap;">
+        <button class="btn-primary" onclick="processAttendance()">Check Attendance</button>
+        <button class="btn-secondary" onclick="clearInputs()">Clear Boxes</button>
+      </div>
+
+      <div id="warningsContainer" class="hidden" style="margin-bottom:20px;">
+        <h3 style="margin-bottom:10px; color:var(--warning);">Please check (possible typos)</h3>
+        <div id="warningsList"></div>
+      </div>
+
+      <div id="resultsView" class="hidden">
+        <div class="box output-box" style="margin-bottom:16px; border-color:var(--primary);">
+          <div class="output-header">
+            <strong>Clean Final Result (Present — Name & Rank)</strong>
+            <button class="btn-success btn-sm" onclick="copyText('cleanOutput')">Copy Clean List</button>
+          </div>
+          <pre id="cleanOutput"></pre>
+        </div>
+
+        <div class="results-grid">
+          <div class="box output-box">
+            <div class="output-header">
+              <strong>Present Details</strong>
+              <button class="btn-secondary btn-sm" onclick="copyText('presentOutput')">Copy Present</button>
+            </div>
+            <pre id="presentOutput"></pre>
+          </div>
+          <div class="box output-box">
+            <div class="output-header">
+              <strong>Absent Details</strong>
+              <button class="btn-secondary btn-sm" onclick="copyText('absentOutput')">Copy Absent</button>
+            </div>
+            <pre id="absentOutput"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="pinModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:360px;">
+      <h2>Leader Access</h2>
+      <p style="color:var(--muted); font-size:0.85rem; margin-bottom:12px;">Enter the 4-digit code to edit, upload, or export <code>roster.txt</code>.</p>
+      <input type="password" id="pinInput" maxlength="4" placeholder="Enter 4-digit code" />
+      <p id="pinError" style="color:var(--danger); font-size:0.82rem; margin-top:6px;" class="hidden">Incorrect code.</p>
+      <div class="modal-actions" style="justify-content:flex-end;">
+        <button class="btn-secondary" onclick="closeModal('pinModal')">Cancel</button>
+        <button class="btn-primary" onclick="verifyPin()">Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="rosterModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2>Update Roster (Read-Only Text File)</h2>
+      <p style="color:var(--muted); font-size:0.85rem; margin-bottom:14px;">
+        Edit ranks below, upload a <code>roster.txt</code> file, or download <code>roster.txt</code> to replace it on your site.
+      </p>
+
+      <div class="box" style="margin-bottom:12px;">
+        <label>Upload Roster File (.txt)</label>
+        <small>Uses headers like (RANK 9), (RANK 8), (RANK 7).</small>
+        <input type="file" id="rosterFileInput" accept=".txt" onchange="handleRosterUpload(event)" style="font-size:0.85rem;" />
+      </div>
+
+      <div class="input-grid" style="grid-template-columns:1fr;">
+        <div class="box">
+          <label>Rank 9</label>
+          <textarea id="rosterR9" rows="4"></textarea>
+        </div>
+        <div class="box">
+          <label>Rank 8</label>
+          <textarea id="rosterR8" rows="4"></textarea>
+        </div>
+        <div class="box">
+          <label>Rank 7</label>
+          <textarea id="rosterR7" rows="4"></textarea>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="downloadRosterTxt()">Download roster.txt</button>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-secondary" onclick="closeModal('rosterModal')">Cancel</button>
+          <button class="btn-primary" onclick="saveRoster()">Save Local</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const LEADER_PIN = '0000';
+    const STORAGE_KEY = 'attendance_shared_roster_v1';
+    const ROSTER_FILE_URL = './roster.txt';
+
+    let roster = loadLocalRoster();
+    let currentType = '';
+    let resolvedMerges = {};
+    let rejectedPairs = new Set();
+
+    const SESSION_CONFIG = {
+      Training: {
+        subtitle: 'A name must be in both Attendance 1 and Attendance 2 to be present.',
+        fields: ['Attendance 1', 'Attendance 2']
+      },
+      Roadblock: {
+        subtitle: 'A name must be in both Attendance 1 and Attendance 2 to be present.',
+        fields: ['Attendance 1', 'Attendance 2']
+      },
+      Checkpoint: {
+        subtitle: 'A name must be in both Attendance 1 and Attendance 2 to be present.',
+        fields: ['Attendance 1', 'Attendance 2']
+      },
+      Patrol: {
+        subtitle: 'Patrol check across First, P3, P5, and Last. A name must appear in all four to be present.',
+        fields: ['First', 'P3', 'P5', 'Last']
+      }
+    };
+
+    function defaultRoster() {
+      return {
+        9: ['EMMA ELI', 'OLA MIDE', 'AJI KE'],
+        8: ['IBU KUN', 'JI DEH', 'OKI KI'],
+        7: ['ORI MI', 'DE JI', 'XO XO']
+      };
+    }
+
+    function loadLocalRoster() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return defaultRoster();
+    }
+
+    function parseRosterText(text) {
+      const lines = text.split(/\r?\n/);
+      let activeRank = null;
+      const parsed = { 9: [], 8: [], 7: [] };
+
+      lines.forEach(raw => {
+        const line = raw.trim();
+        if (!line) return;
+        if (/RANK\s*9/i.test(line)) { activeRank = 9; return; }
+        if (/RANK\s*8/i.test(line)) { activeRank = 8; return; }
+        if (/RANK\s*7/i.test(line)) { activeRank = 7; return; }
+        if (/OTHERS/i.test(line)) { activeRank = null; return; }
+        if (activeRank) {
+          const clean = normalizeName(line);
+          if (clean && !parsed[activeRank].includes(clean)) parsed[activeRank].push(clean);
+        }
+      });
+      return parsed;
+    }
+
+    function formatRosterText(r) {
+      return [
+        `(RANK 9)\n${r[9].join('\n')}`,
+        `(RANK 8)\n${r[8].join('\n')}`,
+        `(RANK 7)\n${r[7].join('\n')}`
+      ].join('\n\n') + '\n';
+    }
+
+    async function initRosterFromFile() {
+      updateRosterBadges('Local/Default');
+      try {
+        const res = await fetch(`${ROSTER_FILE_URL}?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const text = await res.text();
+        const parsed = parseRosterText(text);
+        if (parsed[9].length || parsed[8].length || parsed[7].length) {
+          roster = parsed;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(roster));
+          updateRosterBadges('roster.txt');
+        }
+      } catch (e) {}
+    }
+
+    function updateRosterBadges(sourceLabel) {
+      const total = roster[9].length + roster[8].length + roster[7].length;
+      document.getElementById('rosterCountBadge').textContent = `Roster: ${total}`;
+      if (sourceLabel) {
+        document.getElementById('rosterSourceBadge').textContent = `Source: ${sourceLabel}`;
+      }
+    }
+
+    initRosterFromFile();
+
+    function openSession(type) {
+      currentType = type;
+      resolvedMerges = {};
+      rejectedPairs = new Set();
+
+      document.getElementById('homeView').classList.add('hidden');
+      document.getElementById('sessionView').classList.remove('hidden');
+      document.getElementById('resultsView').classList.add('hidden');
+      document.getElementById('warningsContainer').classList.add('hidden');
+
+      const cfg = SESSION_CONFIG[type];
+      document.getElementById('sessionTitle').textContent = type;
+      document.getElementById('sessionSubtitle').textContent = cfg.subtitle;
+
+      const container = document.getElementById('inputContainer');
+      container.innerHTML = '';
+      cfg.fields.forEach((label, idx) => {
+        const div = document.createElement('div');
+        div.className = 'box';
+        div.innerHTML = `
+          <label for="field_${idx}">${label}</label>
+          <small>Paste one per line or numbered on one line (e.g. 1. John Doe 2. Jane Doe)</small>
+          <textarea id="field_${idx}" rows="6" placeholder="Paste ${label} names..."></textarea>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function goHome() {
+      document.getElementById('sessionView').classList.add('hidden');
+      document.getElementById('homeView').classList.remove('hidden');
+    }
+
+    function clearInputs() {
+      const cfg = SESSION_CONFIG[currentType];
+      cfg.fields.forEach((_, idx) => {
+        const el = document.getElementById(`field_${idx}`);
+        if (el) el.value = '';
+      });
+      resolvedMerges = {};
+      rejectedPairs = new Set();
+      document.getElementById('resultsView').classList.add('hidden');
+      document.getElementById('warningsContainer').classList.add('hidden');
+    }
+
+    function openPinModal() {
+      document.getElementById('pinInput').value = '';
+      document.getElementById('pinError').classList.add('hidden');
+      document.getElementById('pinModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('pinInput').focus(), 50);
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function verifyPin() {
+      const val = document.getElementById('pinInput').value.trim();
+      if (val === LEADER_PIN) {
+        closeModal('pinModal');
+        document.getElementById('rosterR9').value = roster[9].join('\n');
+        document.getElementById('rosterR8').value = roster[8].join('\n');
+        document.getElementById('rosterR7').value = roster[7].join('\n');
+        document.getElementById('rosterModal').classList.remove('hidden');
+      } else {
+        document.getElementById('pinError').classList.remove('hidden');
+      }
+    }
+
+    function readEditorRoster() {
+      const cleanLines = (text) => text.split('\n').map(l => normalizeName(l)).filter(Boolean);
+      return {
+        9: [...new Set(cleanLines(document.getElementById('rosterR9').value))],
+        8: [...new Set(cleanLines(document.getElementById('rosterR8').value))],
+        7: [...new Set(cleanLines(document.getElementById('rosterR7').value))]
+      };
+    }
+
+    function saveRoster() {
+      roster = readEditorRoster();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(roster));
+      updateRosterBadges('Local edit');
+      closeModal('rosterModal');
+    }
+
+    function downloadRosterTxt() {
+      roster = readEditorRoster();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(roster));
+      updateRosterBadges('Local edit');
+
+      const blob = new Blob([formatRosterText(roster)], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'roster.txt';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function handleRosterUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const parsed = parseRosterText(e.target.result);
+        document.getElementById('rosterR9').value = parsed[9].join('\n');
+        document.getElementById('rosterR8').value = parsed[8].join('\n');
+        document.getElementById('rosterR7').value = parsed[7].join('\n');
+      };
+      reader.readAsText(file);
+    }
+
+    function normalizeName(str) {
+      return str
+        .replace(/^\d+[\.\)\-\s]+/, '')
+        .replace(/[^a-zA-Z0-9\s\-']/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toUpperCase();
+    }
+
+    function parseList(raw) {
+      if (!raw || !raw.trim()) return [];
+      const expanded = raw.replace(/\s+(\d+[\.\)]\s*)/g, '\n$1');
+      return expanded.split(/[\n,;]+/).map(s => normalizeName(s)).filter(Boolean);
+    }
+
+    function levenshtein(a, b) {
+      const m = a.length, n = b.length;
+      const dp = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+      for (let i = 0; i <= m; i++) dp[i][0] = i;
+      for (let j = 0; j <= n; j++) dp[0][j] = j;
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        }
+      }
+      return dp[m][n];
+    }
+
+    function isLikelyTypo(a, b) {
+      if (a === b) return false;
+      const dist = levenshtein(a, b);
+      const maxLen = Math.max(a.length, b.length);
+      return maxLen <= 5 ? dist === 1 : dist <= 2;
+    }
+
+    function getRank(name) {
+      if (roster[9].includes(name)) return 9;
+      if (roster[8].includes(name)) return 8;
+      if (roster[7].includes(name)) return 7;
+      return 'OTHERS';
+    }
+
+    function processAttendance() {
+      const cfg = SESSION_CONFIG[currentType];
+      const lists = cfg.fields.map((label, idx) => {
+        const raw = document.getElementById(`field_${idx}`).value;
+        const parsed = parseList(raw).map(n => resolvedMerges[n] || n);
+        return { label, names: [...new Set(parsed)] };
+      });
+
+      const allNames = [...new Set(lists.flatMap(l => l.names))];
+      const allRosterNames = [...roster[9], ...roster[8], ...roster[7]];
+
+      const warnings = [];
+      const seenPair = new Set();
+      const candidates = [...new Set([...allNames, ...allRosterNames])];
+
+      for (const name of allNames) {
+        if (allRosterNames.includes(name)) continue;
+        for (const other of candidates) {
+          if (name === other) continue;
+          const key = [name, other].sort().join('||');
+          if (seenPair.has(key) || rejectedPairs.has(key)) continue;
+          if (isLikelyTypo(name, other)) {
+            seenPair.add(key);
+            const target = allRosterNames.includes(other) ? other : name;
+            const source = target === other ? name : other;
+            warnings.push({ source, target, key });
+          }
+        }
+      }
+
+      renderWarnings(warnings);
+
+      const present = [];
+      const absent = [];
+
+      allNames.forEach(name => {
+        const foundIn = lists.filter(l => l.names.includes(name)).map(l => l.label);
+        const rank = getRank(name);
+        if (foundIn.length === cfg.fields.length) present.push({ name, rank, foundIn });
+        else absent.push({ name, rank, foundIn });
+      });
+
+      const groupByRank = (items) => {
+        const groups = { 9: [], 8: [], 7: [], OTHERS: [] };
+        items.forEach(item => groups[item.rank].push(item));
+        return groups;
+      };
+
+      const pGroups = groupByRank(present);
+      const aGroups = groupByRank(absent);
+
+      const formatClean = (groups) => {
+        const sections = [];
+        [
+          { key: 9, title: '(RANK 9)' },
+          { key: 8, title: '(RANK 8)' },
+          { key: 7, title: '(RANK 7)' },
+          { key: 'OTHERS', title: '(OTHERS)' }
+        ].forEach(sec => {
+          if (groups[sec.key].length) {
+            sections.push(`${sec.title}\n${groups[sec.key].map(i => i.name).join('\n')}`);
+          }
+        });
+        return sections.length ? sections.join('\n\n') : 'No present members.';
+      };
+
+      const formatPresent = (groups) => {
+        const sections = [];
+        [
+          { key: 9, title: 'RANK 9' },
+          { key: 8, title: 'RANK 8' },
+          { key: 7, title: 'RANK 7' },
+          { key: 'OTHERS', title: 'OTHERS' }
+        ].forEach(sec => {
+          if (groups[sec.key].length) {
+            sections.push(`[${sec.title}]\n${groups[sec.key].map((i, idx) => `${idx + 1}. ${i.name}`).join('\n')}`);
+          }
+        });
+        return sections.length ? sections.join('\n\n') : 'None';
+      };
+
+      const formatAbsent = (groups) => {
+        const sections = [];
+        [
+          { key: 9, title: 'RANK 9' },
+          { key: 8, title: 'RANK 8' },
+          { key: 7, title: 'RANK 7' },
+          { key: 'OTHERS', title: 'OTHERS' }
+        ].forEach(sec => {
+          if (groups[sec.key].length) {
+            sections.push(
+              `[${sec.title}]\n` +
+              groups[sec.key].map((i, idx) => `${idx + 1}. ${i.name} (in: ${i.foundIn.join(', ')})`).join('\n')
+            );
+          }
+        });
+        return sections.length ? sections.join('\n\n') : 'None';
+      };
+
+      document.getElementById('cleanOutput').textContent = formatClean(pGroups);
+      document.getElementById('presentOutput').textContent = formatPresent(pGroups);
+      document.getElementById('absentOutput').textContent = formatAbsent(aGroups);
+      document.getElementById('resultsView').classList.remove('hidden');
+    }
+
+    function renderWarnings(warnings) {
+      const container = document.getElementById('warningsContainer');
+      const list = document.getElementById('warningsList');
+      list.innerHTML = '';
+
+      if (!warnings.length) {
+        container.classList.add('hidden');
+        return;
+      }
+
+      container.classList.remove('hidden');
+      warnings.forEach(w => {
+        const card = document.createElement('div');
+        card.className = 'warning-card';
+        card.innerHTML = `
+          <p><strong>${w.source}</strong> looks like <strong>${w.target}</strong>. Same person?</p>
+          <div class="warning-actions">
+            <button class="btn-success btn-sm" onclick="mergeNames('${w.source.replace(/'/g, "\\'")}', '${w.target.replace(/'/g, "\\'")}')">Same person</button>
+            <button class="btn-secondary btn-sm" onclick="keepSeparate('${w.key.replace(/'/g, "\\'")}')">Different person</button>
+          </div>
+        `;
+        list.appendChild(card);
+      });
+    }
+
+    function mergeNames(source, target) {
+      resolvedMerges[source] = target;
+      processAttendance();
+    }
+
+    function keepSeparate(pairKey) {
+      rejectedPairs.add(pairKey);
+      processAttendance();
+    }
+
+    function copyText(elementId) {
+      const text = document.getElementById(elementId).textContent;
+      navigator.clipboard.writeText(text).then(() => alert('Copied to clipboard!'));
+    }
+  </script>
 </body>
 </html>
