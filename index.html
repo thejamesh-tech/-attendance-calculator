@@ -325,6 +325,13 @@
       5: 'Echo'
     };
 
+    const OCR_NOISE_LINES = new Set([
+      'DROP RAIDER',
+      'CASH RUNNER',
+      'ARMY',
+      'SPECIAL COMBAT FORCE'
+    ]);
+
     let roster = emptyRoster();
     let currentType = '';
     let resolvedMerges = {};
@@ -593,33 +600,95 @@
       });
     }
 
+    async function buildProcessedCanvas(bitmap, mode, scale = 2.5) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const d = img.data;
+
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        if (mode === 'tagMask') {
+          const isGreenOrBright = (g > 105 && g >= r * 1.02) || (r > 165 && g > 165 && b > 165);
+          const v = isGreenOrBright ? 0 : 255;
+          d[i] = d[i + 1] = d[i + 2] = v;
+        } else {
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          const boosted = Math.max(0, Math.min(255, (lum - 110) * 2.1 + 128));
+          const v = boosted < 135 ? 0 : 255;
+          d[i] = d[i + 1] = d[i + 2] = v;
+        }
+      }
+
+      ctx.putImageData(img, 0, 0);
+      return canvas;
+    }
+
+    function cleanOcrLines(rawText) {
+      const allRosterNames = [...roster[9], ...roster[8], ...roster[7]];
+      return rawText
+        .split(/\r?\n/)
+        .map(l => l.replace(/[^a-zA-Z0-9\s'-]/g, ' ').replace(/\s+/g, ' ').trim())
+        .filter(l => {
+          if (!l || l.length < 3) return false;
+          const upper = l.toUpperCase();
+          if (OCR_NOISE_LINES.has(upper)) return false;
+          if (/^\d+$/.test(upper)) return false;
+          return true;
+        })
+        .flatMap(l => parseList(l, allRosterNames));
+    }
+
     async function runOcrOnBox(file, idx) {
       const statusEl = document.getElementById(`status_${idx}`);
       const textarea = document.getElementById(`field_${idx}`);
 
-      statusEl.textContent = 'Reading screenshot...';
+      statusEl.textContent = 'Preparing screenshot (Pass 1/2)...';
       try {
-        const { data: { text } } = await Tesseract.recognize(file, 'eng', {
+        const bitmap = await createImageBitmap(file);
+        const maskCanvas = await buildProcessedCanvas(bitmap, 'tagMask', 2.6);
+        const contrastCanvas = await buildProcessedCanvas(bitmap, 'contrast', 2.6);
+
+        const pass1 = await Tesseract.recognize(maskCanvas, 'eng', {
           logger: (m) => {
             if (m.status === 'recognizing text') {
-              statusEl.textContent = `Reading screenshot... ${Math.round(m.progress * 100)}%`;
+              statusEl.textContent = `Pass 1/2 (tag mask): ${Math.round(m.progress * 100)}%`;
             }
           }
         });
 
-        const cleaned = text
+        statusEl.textContent = 'Preparing screenshot (Pass 2/2)...';
+        const pass2 = await Tesseract.recognize(contrastCanvas, 'eng', {
+          logger: (m) => {
+            if (m.status === 'recognizing text') {
+              statusEl.textContent = `Pass 2/2 (contrast): ${Math.round(m.progress * 100)}%`;
+            }
+          }
+        });
+
+        const mergedLines = [
+          ...cleanOcrLines(pass1.data.text || ''),
+          ...cleanOcrLines(pass2.data.text || '')
+        ];
+
+        const existing = textarea.value
           .split(/\r?\n/)
-          .map(l => l.trim())
-          .filter(Boolean)
-          .join('\n');
+          .map(l => normalizeName(l))
+          .filter(Boolean);
 
-        textarea.value = textarea.value.trim()
-          ? `${textarea.value.trim()}\n${cleaned}`
-          : cleaned;
+        const combined = [...new Set([...existing, ...mergedLines])];
+        textarea.value = combined.join('\n');
 
-        statusEl.textContent = 'Done. Review names before checking attendance.';
+        statusEl.textContent = `Extracted ${combined.length} names. Review before checking attendance.`;
       } catch (err) {
-        statusEl.textContent = 'Could not read image. Try a clearer crop.';
+        statusEl.textContent = 'Could not read image. Try a closer crop or paste names.';
       }
     }
 
