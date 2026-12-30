@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Attendance Recorder</title>
+  <title>SCF Attendance & Report Generator</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -21,7 +21,7 @@
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
     body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 16px; }
-    .container { max-width: 960px; margin: 0 auto; }
+    .container { max-width: 980px; margin: 0 auto; }
 
     header {
       display: flex; align-items: center; justify-content: space-between;
@@ -57,7 +57,7 @@
     .hidden { display: none !important; }
     .back-bar { margin-bottom: 16px; }
 
-    .poster-bar {
+    .poster-bar, .report-fields-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 12px; margin-bottom: 16px;
     }
@@ -94,9 +94,9 @@
     .output-box pre {
       background: #0f172a; border: 1px solid var(--border); border-radius: 8px;
       padding: 12px; font-family: ui-monospace, monospace; font-size: 0.85rem;
-      white-space: pre-wrap; max-height: 360px; overflow-y: auto; margin-top: 8px;
+      white-space: pre-wrap; max-height: 460px; overflow-y: auto; margin-top: 8px;
     }
-    .output-header { display: flex; justify-content: space-between; align-items: center; }
+    .output-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
@@ -112,12 +112,16 @@
       display: inline-block; padding: 2px 8px; border-radius: 99px;
       font-size: 0.75rem; font-weight: 600; background: var(--border); color: var(--text);
     }
+    .section-label {
+      font-size: 0.95rem; font-weight: 700; color: var(--primary);
+      margin: 18px 0 8px; text-transform: uppercase; letter-spacing: 0.04em;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <h1>Attendance Recorder</h1>
+      <h1>SCF Attendance & Report Generator</h1>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <span id="rosterSourceBadge" class="badge">Source: None</span>
         <span id="rosterCountBadge" class="badge">Roster: 0</span>
@@ -126,7 +130,7 @@
     </header>
 
     <section id="homeView">
-      <p style="color:var(--muted); margin-bottom:10px;">Select an attendance type to begin.</p>
+      <p style="color:var(--muted); margin-bottom:10px;">Select a report type to begin.</p>
       <div class="tile-grid">
         <div class="tile" onclick="openSession('Training')">
           <div class="tile-icon">🎯</div>
@@ -141,7 +145,7 @@
         <div class="tile" onclick="openSession('Checkpoint')">
           <div class="tile-icon">🛡️</div>
           <h2>Checkpoint</h2>
-          <p>Attendance 1 & Attendance 2</p>
+          <p>CP1–CP5 · Alpha–Echo</p>
         </div>
         <div class="tile" onclick="openSession('Patrol')">
           <div class="tile-icon">🚓</div>
@@ -153,17 +157,18 @@
 
     <section id="sessionView" class="hidden">
       <div class="back-bar">
-        <button class="btn-secondary" onclick="goHome()">← All attendance</button>
+        <button class="btn-secondary" onclick="goHome()">← All reports</button>
       </div>
 
       <h2 id="sessionTitle" style="margin-bottom:4px;"></h2>
       <p id="sessionSubtitle" style="color:var(--muted); font-size:0.88rem; margin-bottom:16px;"></p>
 
+      <div class="section-label">1. Poster Info</div>
       <div class="poster-bar">
         <div class="box">
           <label for="posterName">Your In-Game Name (Poster)</label>
           <small>Added automatically to Present attendance.</small>
-          <input type="text" id="posterName" placeholder="e.g. COMRADE MERLIN" oninput="savePosterInfo()" />
+          <input type="text" id="posterName" placeholder="e.g. MR OLAMIDEX" oninput="savePosterInfo()" />
         </div>
         <div class="box">
           <label for="posterRank">Your Rank (Poster)</label>
@@ -178,11 +183,15 @@
         </div>
       </div>
 
+      <div class="section-label">2. Report Details & Tags</div>
+      <div id="reportMetaContainer" class="report-fields-grid"></div>
+
+      <div class="section-label">3. Attendance Lists</div>
       <div id="inputContainer" class="input-grid"></div>
 
       <div style="display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap;">
-        <button class="btn-primary" onclick="processAttendance()">Check Attendance</button>
-        <button class="btn-secondary" onclick="clearInputs()">Clear Boxes</button>
+        <button class="btn-primary" onclick="processAttendance()">Check Attendance & Build Report</button>
+        <button class="btn-secondary" onclick="clearInputs()">Clear Attendance Boxes</button>
       </div>
 
       <div id="warningsContainer" class="hidden" style="margin-bottom:20px;">
@@ -191,12 +200,18 @@
       </div>
 
       <div id="resultsView" class="hidden">
-        <div class="box output-box" style="margin-bottom:16px; border-color:var(--primary);">
+        <div id="driverSelectorBox" class="box hidden" style="margin-bottom:16px; border-color:var(--warning);">
+          <label style="margin-bottom:4px;">Select Carrier Drivers (from Present list)</label>
+          <small>Choosing a driver updates the generated report immediately.</small>
+          <div id="driverSelectorsGrid" class="report-fields-grid" style="margin-top:8px; margin-bottom:0;"></div>
+        </div>
+
+        <div class="box output-box" style="margin-bottom:16px; border-color:var(--success);">
           <div class="output-header">
-            <strong>Clean Final Result (Present — Name & Rank)</strong>
-            <button class="btn-success btn-sm" onclick="copyText('cleanOutput')">Copy Clean List</button>
+            <strong>Final Copy-Paste Report</strong>
+            <button class="btn-success btn-sm" onclick="copyText('reportOutput')">Copy Full Report</button>
           </div>
-          <pre id="cleanOutput"></pre>
+          <pre id="reportOutput"></pre>
         </div>
 
         <div class="results-grid">
@@ -276,10 +291,24 @@
     const POSTER_KEY = 'attendance_poster_info_v1';
     const ROSTER_FILE_URL = './roster.txt';
 
+    const FIXED_LEADER_TAG = '<@1339155351106228235>';
+    const FIXED_CO_LEADER_TAG = '<@1548958361188569149>';
+
+    const CP_SQUAD_MAP = {
+      1: 'Alpha',
+      2: 'Bravo',
+      3: 'Charlie',
+      4: 'Delta',
+      5: 'Echo'
+    };
+
     let roster = emptyRoster();
     let currentType = '';
     let resolvedMerges = {};
     let rejectedPairs = new Set();
+    let lastPresentList = [];
+    let lastAbsentList = [];
+    let selectedDrivers = ['', '', '', ''];
 
     const SESSION_CONFIG = {
       Training: {
@@ -304,6 +333,25 @@
       return { 9: [], 8: [], 7: [] };
     }
 
+    function getOrdinal(n) {
+      const s = ['TH', 'ST', 'ND', 'RD'];
+      const v = n % 100;
+      return n + (s[(v - 20) % 10] || s[v] || s[0]);
+    }
+
+    function getFormattedDates() {
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const yyyy = now.getFullYear();
+      const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+      return {
+        roadblock: `${getOrdinal(now.getDate())} ${months[now.getMonth()]} ${yyyy}`,
+        checkpoint: `${dd} /${mm}/${yyyy}`,
+        colon: `${dd}:${mm}:${yyyy}`
+      };
+    }
+
     function loadPosterInfo() {
       try {
         const raw = localStorage.getItem(POSTER_KEY);
@@ -315,18 +363,16 @@
     }
 
     function savePosterInfo() {
-      const info = {
+      localStorage.setItem(POSTER_KEY, JSON.stringify({
         name: document.getElementById('posterName').value,
         rank: document.getElementById('posterRank').value
-      };
-      localStorage.setItem(POSTER_KEY, JSON.stringify(info));
+      }));
     }
 
     function parseRosterText(text) {
       const lines = text.split(/\r?\n/);
       let activeRank = null;
       const parsed = emptyRoster();
-
       lines.forEach(raw => {
         const line = raw.trim();
         if (!line) return;
@@ -375,17 +421,122 @@
     function updateRosterBadges(sourceLabel) {
       const total = roster[9].length + roster[8].length + roster[7].length;
       document.getElementById('rosterCountBadge').textContent = `Roster: ${total}`;
-      if (sourceLabel) {
-        document.getElementById('rosterSourceBadge').textContent = `Source: ${sourceLabel}`;
-      }
+      if (sourceLabel) document.getElementById('rosterSourceBadge').textContent = `Source: ${sourceLabel}`;
     }
 
     initRosterFromFile();
+
+    function renderReportMetaFields(type) {
+      const container = document.getElementById('reportMetaContainer');
+      const dates = getFormattedDates();
+
+      if (type === 'Roadblock') {
+        container.innerHTML = `
+          <div class="box">
+            <label for="meta_eventLabel">Event Label</label>
+            <input type="text" id="meta_eventLabel" value="AFTER 2ND EVENT" oninput="renderFinalReport()" />
+          </div>
+          <div class="box">
+            <label for="meta_date">Report Date</label>
+            <input type="text" id="meta_date" value="${dates.roadblock}" oninput="renderFinalReport()" />
+          </div>
+        `;
+      } else if (type === 'Checkpoint') {
+        container.innerHTML = `
+          <div class="box">
+            <label for="meta_cp">Duty Location (CP1–CP5)</label>
+            <select id="meta_cp" onchange="updateCpMapping()">
+              <option value="1">CP1 — Alpha (L~CAPTAIN 1)</option>
+              <option value="2">CP2 — Bravo (L~CAPTAIN 2)</option>
+              <option value="3">CP3 — Charlie (L~CAPTAIN 3)</option>
+              <option value="4">CP4 — Delta (L~CAPTAIN 4)</option>
+              <option value="5" selected>CP5 — Echo (L~CAPTAIN 5)</option>
+            </select>
+          </div>
+          <div class="box">
+            <label for="meta_date">Report Date</label>
+            <input type="text" id="meta_date" value="${dates.checkpoint}" oninput="renderFinalReport()" />
+          </div>
+          <div class="box">
+            <label for="meta_lCaptain">{L~CAPTAIN} Tag</label>
+            <input type="text" id="meta_lCaptain" placeholder="Paste Discord tag <@...>" oninput="renderFinalReport()" />
+          </div>
+          <div class="box">
+            <label id="lbl_lCaptainX" for="meta_lCaptainX">{L~CAPTAIN 5} Tag</label>
+            <input type="text" id="meta_lCaptainX" placeholder="Paste Discord tag <@...>" oninput="renderFinalReport()" />
+          </div>
+          <div class="box">
+            <label for="meta_supervisor">Supervisor Tag</label>
+            <input type="text" id="meta_supervisor" placeholder="Paste Discord tag <@...>" oninput="renderFinalReport()" />
+          </div>
+          <div class="box">
+            <label for="meta_status">C.P Status Report</label>
+            <input type="text" id="meta_status" value="CP5 was peaceful and no violence" oninput="renderFinalReport()" />
+          </div>
+        `;
+      } else if (type === 'Patrol') {
+        container.innerHTML = `
+          <div class="box">
+            <label for="meta_date">Report Date</label>
+            <input type="text" id="meta_date" value="${dates.colon}" oninput="renderFinalReport()" />
+          </div>
+          <div class="box">
+            <label for="meta_lPatrol">{L. PATROL } Tag</label>
+            <input type="text" id="meta_lPatrol" placeholder="Paste Discord tag <@...>" oninput="renderFinalReport()" />
+          </div>
+          <div class="box">
+            <label for="meta_supervisor">Supervisor Tag</label>
+            <input type="text" id="meta_supervisor" placeholder="Paste Discord tag <@...>" oninput="renderFinalReport()" />
+          </div>
+          <div class="box">
+            <label for="meta_observation">Observation</label>
+            <input type="text" id="meta_observation" value="PATROL WENT WELL ARMY ON TOP 🪖" oninput="renderFinalReport()" />
+          </div>
+        `;
+      } else if (type === 'Training') {
+        container.innerHTML = `
+          <div class="box">
+            <label for="meta_date">Report Date</label>
+            <input type="text" id="meta_date" value="${dates.colon}" oninput="renderFinalReport()" />
+          </div>
+          <div class="box">
+            <label for="meta_trainingType">{TRAINING TYPE}</label>
+            <input type="text" id="meta_trainingType" placeholder="e.g. SHOOTING TRAINING" oninput="renderFinalReport()" />
+          </div>
+          <div class="box">
+            <label for="meta_lTraining">{L. TRAINING} Tag</label>
+            <input type="text" id="meta_lTraining" placeholder="Paste Discord tag <@...>" oninput="renderFinalReport()" />
+          </div>
+          <div class="box">
+            <label for="meta_supervisor">Supervisor Tag</label>
+            <input type="text" id="meta_supervisor" placeholder="Paste Discord tag <@...>" oninput="renderFinalReport()" />
+          </div>
+          <div class="box">
+            <label for="meta_observation">Observation</label>
+            <input type="text" id="meta_observation" value="ARMY ON TOP 🔝" oninput="renderFinalReport()" />
+          </div>
+        `;
+      }
+    }
+
+    function updateCpMapping() {
+      const cpNum = document.getElementById('meta_cp').value;
+      const lbl = document.getElementById('lbl_lCaptainX');
+      if (lbl) lbl.textContent = `{L~CAPTAIN ${cpNum}} Tag`;
+      const status = document.getElementById('meta_status');
+      if (status && /^CP\d+ was peaceful/i.test(status.value)) {
+        status.value = `CP${cpNum} was peaceful and no violence`;
+      }
+      renderFinalReport();
+    }
 
     function openSession(type) {
       currentType = type;
       resolvedMerges = {};
       rejectedPairs = new Set();
+      lastPresentList = [];
+      lastAbsentList = [];
+      selectedDrivers = ['', '', '', ''];
 
       document.getElementById('homeView').classList.add('hidden');
       document.getElementById('sessionView').classList.remove('hidden');
@@ -393,6 +544,7 @@
       document.getElementById('warningsContainer').classList.add('hidden');
 
       loadPosterInfo();
+      renderReportMetaFields(type);
 
       const cfg = SESSION_CONFIG[type];
       document.getElementById('sessionTitle').textContent = type;
@@ -425,6 +577,7 @@
       });
       resolvedMerges = {};
       rejectedPairs = new Set();
+      selectedDrivers = ['', '', '', ''];
       document.getElementById('resultsView').classList.add('hidden');
       document.getElementById('warningsContainer').classList.add('hidden');
     }
@@ -528,21 +681,18 @@
 
     function parseList(raw, rosterNames = []) {
       if (!raw || !raw.trim()) return [];
-
       const normalizedBlock = raw
         .replace(/[\u200B-\u200F\uFEFF]/g, '')
         .replace(/\s+(\d+[\.\)]\s*)/g, '\n$1');
 
       const lines = normalizedBlock.split(/[\n,;]+/).map(l => l.trim()).filter(Boolean);
       const results = [];
-
       const sortedRoster = [...new Set(rosterNames.map(n => normalizeName(n)).filter(Boolean))]
         .sort((a, b) => b.length - a.length);
 
       for (const line of lines) {
         let working = ' ' + normalizeName(line) + ' ';
         const matched = [];
-
         for (const rName of sortedRoster) {
           const pattern = new RegExp(`(^|\\s)${escapeRegex(rName)}(?=\\s|$)`, 'g');
           if (pattern.test(working)) {
@@ -550,21 +700,14 @@
             working = working.replace(pattern, ' ');
           }
         }
-
         const leftovers = working.trim().split(/\s+/).filter(Boolean);
         if (leftovers.length) {
           const joinedLeftover = leftovers.join(' ');
           const typoMatch = findClosestRosterName(joinedLeftover, sortedRoster);
-          if (typoMatch) {
-            matched.push(typoMatch);
-          } else {
-            matched.push(joinedLeftover);
-          }
+          matched.push(typoMatch || joinedLeftover);
         }
-
         results.push(...matched);
       }
-
       return results.filter(Boolean);
     }
 
@@ -605,6 +748,242 @@
         return (inP3 && inP5) || (inFirst && inLast && (inP3 || inP5));
       }
       return foundIn.length === fields.length;
+    }
+
+    function groupByRank(items) {
+      const groups = { 9: [], 8: [], 7: [], OTHERS: [] };
+      items.forEach(item => groups[item.rank].push(item));
+      return groups;
+    }
+
+    function renderDriverSelectors() {
+      const box = document.getElementById('driverSelectorBox');
+      const grid = document.getElementById('driverSelectorsGrid');
+      const count = currentType === 'Checkpoint' ? 3 : (currentType === 'Patrol' ? 4 : 0);
+
+      if (!count) {
+        box.classList.add('hidden');
+        grid.innerHTML = '';
+        return;
+      }
+
+      box.classList.remove('hidden');
+      grid.innerHTML = '';
+
+      const optionsHtml = ['<option value="">-- None --</option>']
+        .concat(lastPresentList.map(p => `<option value="${p.name}">${p.name}</option>`))
+        .join('');
+
+      for (let i = 0; i < count; i++) {
+        const div = document.createElement('div');
+        div.innerHTML = `
+          <label for="drv_${i}" style="font-size:0.82rem;">[L.B${i + 1}] Driver</label>
+          <select id="drv_${i}" onchange="selectedDrivers[${i}] = this.value; renderFinalReport();">
+            ${optionsHtml}
+          </select>
+        `;
+        grid.appendChild(div);
+        const sel = div.querySelector('select');
+        if (selectedDrivers[i] && lastPresentList.some(p => p.name === selectedDrivers[i])) {
+          sel.value = selectedDrivers[i];
+        } else {
+          selectedDrivers[i] = '';
+        }
+      }
+    }
+
+    function renderFinalReport() {
+      const pGroups = groupByRank(lastPresentList);
+      const aGroups = groupByRank(lastAbsentList);
+      const fmtList = (arr, prefix) => arr.length ? arr.map(i => `${prefix}${i.name}`).join('\n') : '';
+
+      let report = '';
+
+      if (currentType === 'Roadblock') {
+        const eventLabel = (document.getElementById('meta_eventLabel')?.value || 'AFTER 2ND EVENT').trim();
+        const dateVal = (document.getElementById('meta_date')?.value || '').trim();
+        const othersBlock = pGroups.OTHERS.length ? `\n\n# OTHERS\n${fmtList(pGroups.OTHERS, '* ')}` : '';
+        report =
+`# ROAD BLOCK REPORT {${eventLabel}}
+# ${dateVal}
+
+# ATTENDED UNIT
+
+# RANK 9
+${fmtList(pGroups[9], '* ')}
+
+# RANK 8
+${fmtList(pGroups[8], '* ')}
+
+# RANK 7
+${fmtList(pGroups[7], '* ')}${othersBlock}
+
+# SCF LEADER ${FIXED_LEADER_TAG}
+
+# SCF CO LEADER ${FIXED_CO_LEADER_TAG}`;
+      } else if (currentType === 'Checkpoint') {
+        const cpNum = document.getElementById('meta_cp')?.value || '5';
+        const squad = CP_SQUAD_MAP[cpNum] || 'Echo';
+        const dateVal = (document.getElementById('meta_date')?.value || '').trim();
+        const lCap = (document.getElementById('meta_lCaptain')?.value || '').trim();
+        const lCapX = (document.getElementById('meta_lCaptainX')?.value || '').trim();
+        const sup = (document.getElementById('meta_supervisor')?.value || '').trim();
+        const status = (document.getElementById('meta_status')?.value || '').trim();
+        const othersBlock = pGroups.OTHERS.length ? `\n\nOthers\n${fmtList(pGroups.OTHERS, '. ')}` : '';
+
+        report =
+`# {SCF}CHECKPOINT REPORT
+
+DATE : ${dateVal}
+
+[${squad}]
+
+{L~CAPTAIN} : ${lCap}
+{L~CAPTAIN ${cpNum}} : ${lCapX}
+
+DUTY LOCATION: CP${cpNum}
+
+# CARRIES DRIVERS
+
+[L.B1] ${selectedDrivers[0] || ''}
+[L.B2] ${selectedDrivers[1] || ''}
+[L.B3] ${selectedDrivers[2] || ''}
+
+ATTENDED SOLDIERS
+
+** SQUAD UNIT {Rank 9}**
+${fmtList(pGroups[9], '. ')}
+
+**Rank 8**
+${fmtList(pGroups[8], '. ')}
+
+Rank 7
+${fmtList(pGroups[7], '. ')}${othersBlock}
+
+# C.P STATUS REPORT
+
+${status}
+
+### SPECIAL COMBAT FORCE ON TOP 🔝 🪖
+
+Supervisor: ${sup}
+
+[LEADER SCF] ${FIXED_LEADER_TAG}
+[CO~LEADER SCF] ${FIXED_CO_LEADER_TAG}`;
+      } else if (currentType === 'Patrol') {
+        const dateVal = (document.getElementById('meta_date')?.value || '').trim();
+        const lPatrol = (document.getElementById('meta_lPatrol')?.value || '').trim();
+        const sup = (document.getElementById('meta_supervisor')?.value || '').trim();
+        const obs = (document.getElementById('meta_observation')?.value || '').trim();
+        const othersBlock = pGroups.OTHERS.length ? `\n\n**Others**\n${fmtList(pGroups.OTHERS, '• ')}` : '';
+
+        report =
+`# {SCF}  PATROL REPORT
+
+Date: ${dateVal}
+
+{L. PATROL } : ${lPatrol}
+
+CARRIER DRIVERS
+
+[L.B1] : ${selectedDrivers[0] || ''}
+[L.B2] : ${selectedDrivers[1] || ''}
+[L.B3] : ${selectedDrivers[2] || ''}
+[L.B4] : ${selectedDrivers[3] || ''}
+
+ATTENDED SOLDIERS 🫡
+
+**Rank 9**
+${fmtList(pGroups[9], '• ')}
+
+**Rank 8**
+${fmtList(pGroups[8], '• ')}
+
+**Rank 7**
+${fmtList(pGroups[7], '• ')}${othersBlock}
+
+SUPERVISOR : ${sup}
+
+OBSERVATION:
+
+${obs}
+
+[ LEADER  SCF ] : ${FIXED_LEADER_TAG}
+[ CO~LEADER SCF ] : ${FIXED_CO_LEADER_TAG}`;
+      } else if (currentType === 'Training') {
+        const dateVal = (document.getElementById('meta_date')?.value || '').trim();
+        const trainingType = (document.getElementById('meta_trainingType')?.value || '').trim();
+        const lTraining = (document.getElementById('meta_lTraining')?.value || '').trim();
+        const sup = (document.getElementById('meta_supervisor')?.value || '').trim();
+        const obs = (document.getElementById('meta_observation')?.value || '').trim();
+        const othersBlock = pGroups.OTHERS.length ? `\n\n**Others**\n${fmtList(pGroups.OTHERS, '• ')}` : '';
+
+        report =
+`# {SCF}  TRAINING REPORT
+
+Date: ${dateVal}
+
+${trainingType}
+
+{L. TRAINING} : ${lTraining}
+
+ATTENDED SOLDIERS 🫡
+
+**Rank 9**
+${fmtList(pGroups[9], '• ')}
+
+**Rank 8**
+${fmtList(pGroups[8], '• ')}
+
+**Rank 7**
+${fmtList(pGroups[7], '• ')}${othersBlock}
+
+SUPERVISOR : ${sup}
+
+OBSERVATION:
+
+${obs}
+
+[ LEADER  SCF ] : ${FIXED_LEADER_TAG}
+[ CO~LEADER SCF ] : ${FIXED_CO_LEADER_TAG}`;
+      }
+
+      const formatPresentDetails = (groups) => {
+        const sections = [];
+        [
+          { key: 9, title: 'RANK 9' },
+          { key: 8, title: 'RANK 8' },
+          { key: 7, title: 'RANK 7' },
+          { key: 'OTHERS', title: 'OTHERS' }
+        ].forEach(sec => {
+          if (groups[sec.key].length) {
+            sections.push(`[${sec.title}]\n${groups[sec.key].map((i, idx) => `${idx + 1}. ${i.name}`).join('\n')}`);
+          }
+        });
+        return sections.length ? sections.join('\n\n') : 'None';
+      };
+
+      const formatAbsentDetails = (groups) => {
+        const sections = [];
+        [
+          { key: 9, title: 'RANK 9' },
+          { key: 8, title: 'RANK 8' },
+          { key: 7, title: 'RANK 7' },
+          { key: 'OTHERS', title: 'OTHERS' }
+        ].forEach(sec => {
+          if (groups[sec.key].length) {
+            sections.push(
+              `[${sec.title}]\n` +
+              groups[sec.key].map((i, idx) => `${idx + 1}. ${i.name} (in: ${i.foundIn.join(', ')})`).join('\n')
+            );
+          }
+        });
+        return sections.length ? sections.join('\n\n') : 'None';
+      };
+
+      document.getElementById('reportOutput').textContent = report;
+      document.getElementById('presentOutput').textContent = formatPresentDetails(pGroups);
+      document.getElementById('absentOutput').textContent = formatAbsentDetails(aGroups);
     }
 
     function processAttendance() {
@@ -659,72 +1038,16 @@
           ? getRank(posterResolved)
           : (rankChoice === 'OTHERS' ? 'OTHERS' : Number(rankChoice));
 
-        const existingIdx = present.findIndex(p => p.name === posterResolved);
-        if (existingIdx === -1) {
+        if (!present.some(p => p.name === posterResolved)) {
           present.push({ name: posterResolved, rank: posterRank, foundIn: ['Poster'] });
         }
       }
 
-      const groupByRank = (items) => {
-        const groups = { 9: [], 8: [], 7: [], OTHERS: [] };
-        items.forEach(item => groups[item.rank].push(item));
-        return groups;
-      };
+      lastPresentList = present;
+      lastAbsentList = absent;
 
-      const pGroups = groupByRank(present);
-      const aGroups = groupByRank(absent);
-
-      const formatClean = (groups) => {
-        const sections = [];
-        [
-          { key: 9, title: '(RANK 9)' },
-          { key: 8, title: '(RANK 8)' },
-          { key: 7, title: '(RANK 7)' },
-          { key: 'OTHERS', title: '(OTHERS)' }
-        ].forEach(sec => {
-          if (groups[sec.key].length) {
-            sections.push(`${sec.title}\n${groups[sec.key].map(i => i.name).join('\n')}`);
-          }
-        });
-        return sections.length ? sections.join('\n\n') : 'No present members.';
-      };
-
-      const formatPresent = (groups) => {
-        const sections = [];
-        [
-          { key: 9, title: 'RANK 9' },
-          { key: 8, title: 'RANK 8' },
-          { key: 7, title: 'RANK 7' },
-          { key: 'OTHERS', title: 'OTHERS' }
-        ].forEach(sec => {
-          if (groups[sec.key].length) {
-            sections.push(`[${sec.title}]\n${groups[sec.key].map((i, idx) => `${idx + 1}. ${i.name}`).join('\n')}`);
-          }
-        });
-        return sections.length ? sections.join('\n\n') : 'None';
-      };
-
-      const formatAbsent = (groups) => {
-        const sections = [];
-        [
-          { key: 9, title: 'RANK 9' },
-          { key: 8, title: 'RANK 8' },
-          { key: 7, title: 'RANK 7' },
-          { key: 'OTHERS', title: 'OTHERS' }
-        ].forEach(sec => {
-          if (groups[sec.key].length) {
-            sections.push(
-              `[${sec.title}]\n` +
-              groups[sec.key].map((i, idx) => `${idx + 1}. ${i.name} (in: ${i.foundIn.join(', ')})`).join('\n')
-            );
-          }
-        });
-        return sections.length ? sections.join('\n\n') : 'None';
-      };
-
-      document.getElementById('cleanOutput').textContent = formatClean(pGroups);
-      document.getElementById('presentOutput').textContent = formatPresent(pGroups);
-      document.getElementById('absentOutput').textContent = formatAbsent(aGroups);
+      renderDriverSelectors();
+      renderFinalReport();
       document.getElementById('resultsView').classList.remove('hidden');
     }
 
