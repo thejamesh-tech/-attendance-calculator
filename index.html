@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SCF Attendance & Report System</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -78,6 +79,29 @@
     }
     textarea:focus, input:focus, select:focus { outline: 2px solid var(--primary); border-color: transparent; }
 
+    .drop-zone {
+      border: 1.5px dashed var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      margin-bottom: 8px;
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .drop-zone.dragover {
+      border-color: var(--primary);
+      background: rgba(59, 130, 246, 0.12);
+      color: var(--text);
+    }
+    .ocr-status {
+      font-size: 0.75rem;
+      color: var(--warning);
+      margin-bottom: 6px;
+      min-height: 1em;
+    }
+
     .warning-card {
       background: rgba(245, 158, 11, 0.12); border: 1px solid var(--warning);
       border-radius: 10px; padding: 12px; margin-bottom: 10px;
@@ -134,12 +158,12 @@
         <div class="tile" onclick="openSession('Training')">
           <div class="tile-icon">🎯</div>
           <h2>Training</h2>
-          <p>Attendance 1 & Attendance 2</p>
+          <p>Screenshot 1 & Screenshot 2</p>
         </div>
         <div class="tile" onclick="openSession('Roadblock')">
           <div class="tile-icon">🚧</div>
           <h2>Roadblock</h2>
-          <p>Attendance 1 & Attendance 2</p>
+          <p>Screenshot 1 & Screenshot 2</p>
         </div>
         <div class="tile" onclick="openSession('Checkpoint')">
           <div class="tile-icon">🛡️</div>
@@ -149,7 +173,7 @@
         <div class="tile" onclick="openSession('Patrol')">
           <div class="tile-icon">🚓</div>
           <h2>Patrol</h2>
-          <p>First, P3, P5 & Last</p>
+          <p>4 screenshots · 3 of 4 required</p>
         </div>
       </div>
     </section>
@@ -185,7 +209,7 @@
       <div class="section-label">2. Report Details</div>
       <div id="reportMetaContainer" class="report-fields-grid"></div>
 
-      <div class="section-label">3. Attendance Lists</div>
+      <div class="section-label">3. Attendance Screenshots & Lists</div>
       <div id="inputContainer" class="input-grid"></div>
 
       <div style="display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap;">
@@ -311,20 +335,20 @@
 
     const SESSION_CONFIG = {
       Training: {
-        subtitle: 'Present if listed in both Attendance 1 and Attendance 2.',
-        fields: ['Attendance 1', 'Attendance 2']
+        subtitle: 'Present if listed in both Screenshot 1 and Screenshot 2.',
+        fields: ['Screenshot 1', 'Screenshot 2']
       },
       Roadblock: {
-        subtitle: 'Present if listed in both Attendance 1 and Attendance 2.',
-        fields: ['Attendance 1', 'Attendance 2']
+        subtitle: 'Present if listed in both Screenshot 1 and Screenshot 2.',
+        fields: ['Screenshot 1', 'Screenshot 2']
       },
       Checkpoint: {
-        subtitle: 'Present if listed in both Attendance 1 and Attendance 2.',
-        fields: ['Attendance 1', 'Attendance 2']
+        subtitle: 'Present if listed in both Screenshot 1 and Screenshot 2.',
+        fields: ['Screenshot 1', 'Screenshot 2']
       },
       Patrol: {
-        subtitle: 'Present if in P3 and P5, or in First and Last with either P3 or P5.',
-        fields: ['First', 'P3', 'P5', 'Last']
+        subtitle: 'Present if listed in at least 3 of the 4 screenshots (order does not matter).',
+        fields: ['Screenshot 1', 'Screenshot 2', 'Screenshot 3', 'Screenshot 4']
       }
     };
 
@@ -525,11 +549,78 @@
         div.className = 'box';
         div.innerHTML = `
           <label for="field_${idx}">${label}</label>
-          <small>Line-separated, numbered, or space-separated names.</small>
-          <textarea id="field_${idx}" rows="6" placeholder="Paste ${label} names..."></textarea>
+          <div class="drop-zone" id="drop_${idx}" onclick="document.getElementById('img_${idx}').click()">
+            Drop screenshot, paste (Ctrl+V), or click to upload
+            <input type="file" id="img_${idx}" accept="image/*" class="hidden" />
+          </div>
+          <div class="ocr-status" id="status_${idx}"></div>
+          <textarea id="field_${idx}" rows="6" placeholder="Extracted names appear here (or paste manually)..."></textarea>
         `;
         container.appendChild(div);
+        bindImageInput(idx);
       });
+    }
+
+    function bindImageInput(idx) {
+      const zone = document.getElementById(`drop_${idx}`);
+      const fileInput = document.getElementById(`img_${idx}`);
+      const textarea = document.getElementById(`field_${idx}`);
+
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) runOcrOnBox(file, idx);
+        e.target.value = '';
+      });
+
+      zone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        zone.classList.add('dragover');
+      });
+      zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+      zone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        zone.classList.remove('dragover');
+        const file = [...e.dataTransfer.files].find(f => f.type.startsWith('image/'));
+        if (file) runOcrOnBox(file, idx);
+      });
+
+      textarea.addEventListener('paste', (e) => {
+        const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+        if (item) {
+          e.preventDefault();
+          runOcrOnBox(item.getAsFile(), idx);
+        }
+      });
+    }
+
+    async function runOcrOnBox(file, idx) {
+      const statusEl = document.getElementById(`status_${idx}`);
+      const textarea = document.getElementById(`field_${idx}`);
+
+      statusEl.textContent = 'Reading screenshot...';
+      try {
+        const { data: { text } } = await Tesseract.recognize(file, 'eng', {
+          logger: (m) => {
+            if (m.status === 'recognizing text') {
+              statusEl.textContent = `Reading screenshot... ${Math.round(m.progress * 100)}%`;
+            }
+          }
+        });
+
+        const cleaned = text
+          .split(/\r?\n/)
+          .map(l => l.trim())
+          .filter(Boolean)
+          .join('\n');
+
+        textarea.value = textarea.value.trim()
+          ? `${textarea.value.trim()}\n${cleaned}`
+          : cleaned;
+
+        statusEl.textContent = 'Done. Review names before checking attendance.';
+      } catch (err) {
+        statusEl.textContent = 'Could not read image. Try a clearer crop.';
+      }
     }
 
     function goHome() {
@@ -542,6 +633,8 @@
       cfg.fields.forEach((_, idx) => {
         const el = document.getElementById(`field_${idx}`);
         if (el) el.value = '';
+        const status = document.getElementById(`status_${idx}`);
+        if (status) status.textContent = '';
       });
       resolvedMerges = {};
       rejectedPairs = new Set();
@@ -731,11 +824,7 @@
 
     function isPresent(type, fields, foundIn) {
       if (type === 'Patrol') {
-        const inFirst = foundIn.includes('First');
-        const inP3 = foundIn.includes('P3');
-        const inP5 = foundIn.includes('P5');
-        const inLast = foundIn.includes('Last');
-        return (inP3 && inP5) || (inFirst && inLast && (inP3 || inP5));
+        return foundIn.length >= 3;
       }
       return foundIn.length === fields.length;
     }
