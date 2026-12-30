@@ -123,9 +123,8 @@
     <header>
       <h1>SCF Attendance & Report Generator</h1>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-        <span id="rosterSourceBadge" class="badge">Source: None</span>
         <span id="rosterCountBadge" class="badge">TOTAL MEMBERS: 0</span>
-        <button class="btn-secondary" onclick="openPinModal()">Update Roster</button>
+        <button class="btn-secondary" onclick="openPinModal()">Update Member List</button>
       </div>
     </header>
 
@@ -168,13 +167,13 @@
         <div class="box">
           <label for="posterName">Your In-Game Name (Poster)</label>
           <small>Added automatically to Present attendance.</small>
-          <input type="text" id="posterName" placeholder="e.g. MR OLAMIDEX" oninput="savePosterInfo()" />
+          <input type="text" id="posterName" placeholder="e.g. COMRADE MERLIN" oninput="savePosterInfo()" />
         </div>
         <div class="box">
           <label for="posterRank">Your Rank (Poster)</label>
-          <small>Used if your name is not in roster.txt.</small>
+          <small>Used if your name is not in the member list.</small>
           <select id="posterRank" onchange="savePosterInfo()">
-            <option value="AUTO">Auto (from roster.txt)</option>
+            <option value="AUTO">Auto (from member list)</option>
             <option value="9">Rank 9</option>
             <option value="8">Rank 8</option>
             <option value="7">Rank 7</option>
@@ -183,7 +182,7 @@
         </div>
       </div>
 
-      <div class="section-label">2. Report Details & Tags</div>
+      <div class="section-label">2. Report Details</div>
       <div id="reportMetaContainer" class="report-fields-grid"></div>
 
       <div class="section-label">3. Attendance Lists</div>
@@ -249,13 +248,13 @@
 
   <div id="rosterModal" class="modal-backdrop hidden">
     <div class="modal">
-      <h2>Roster Management</h2>
+      <h2>Member List Management</h2>
       <p style="color:var(--muted); font-size:0.85rem; margin-bottom:14px;">
-        Import a <code>roster.txt</code> file, edit ranks, or export <code>roster.txt</code>.
+        Import a member list file, edit ranks, or export a backup copy.
       </p>
 
       <div class="box" style="margin-bottom:12px;">
-        <label>Import Roster File (.txt)</label>
+        <label>Import Member List (.txt)</label>
         <small>Format: (RANK 9), (RANK 8), (RANK 7).</small>
         <input type="file" id="rosterFileInput" accept=".txt" onchange="handleRosterUpload(event)" style="font-size:0.85rem;" />
       </div>
@@ -276,7 +275,7 @@
       </div>
 
       <div class="modal-actions">
-        <button class="btn-secondary" onclick="downloadRosterTxt()">Export roster.txt</button>
+        <button class="btn-secondary" onclick="downloadRosterTxt()">Export Member List</button>
         <div style="display:flex; gap:8px;">
           <button class="btn-secondary" onclick="closeModal('rosterModal')">Cancel</button>
           <button class="btn-primary" onclick="saveRoster()">Save</button>
@@ -287,7 +286,7 @@
 
   <script>
     const LEADER_PIN = '0000';
-    const STORAGE_KEY = 'scf_roster_cache_v1';
+    const STORAGE_KEY = 'scf_members_cache_v1';
     const POSTER_KEY = 'scf_poster_info_v1';
     const ROSTER_FILE_URL = './roster.txt';
 
@@ -397,14 +396,14 @@
     }
 
     async function initRosterFromFile() {
-      updateRosterBadges('None');
+      updateRosterBadges();
       try {
         const res = await fetch(`${ROSTER_FILE_URL}?t=${Date.now()}`, { cache: 'no-store' });
         if (res.ok) {
           const text = await res.text();
           roster = parseRosterText(text);
           localStorage.setItem(STORAGE_KEY, JSON.stringify(roster));
-          updateRosterBadges('roster.txt');
+          updateRosterBadges();
           return;
         }
       } catch (e) {}
@@ -413,15 +412,14 @@
         const cached = localStorage.getItem(STORAGE_KEY);
         if (cached) {
           roster = JSON.parse(cached);
-          updateRosterBadges('Cached');
+          updateRosterBadges();
         }
       } catch (e) {}
     }
 
-    function updateRosterBadges(sourceLabel) {
+    function updateRosterBadges() {
       const total = roster[9].length + roster[8].length + roster[7].length;
       document.getElementById('rosterCountBadge').textContent = `TOTAL MEMBERS: ${total}`;
-      if (sourceLabel) document.getElementById('rosterSourceBadge').textContent = `Source: ${sourceLabel}`;
     }
 
     initRosterFromFile();
@@ -446,28 +444,16 @@
           <div class="box">
             <label for="meta_cp">Duty Location (CP1–CP5)</label>
             <select id="meta_cp" onchange="updateCpMapping()">
-              <option value="1">CP1 — Alpha (L~CAPTAIN 1)</option>
-              <option value="2">CP2 — Bravo (L~CAPTAIN 2)</option>
-              <option value="3">CP3 — Charlie (L~CAPTAIN 3)</option>
-              <option value="4">CP4 — Delta (L~CAPTAIN 4)</option>
-              <option value="5" selected>CP5 — Echo (L~CAPTAIN 5)</option>
+              <option value="1">CP1 — Alpha</option>
+              <option value="2">CP2 — Bravo</option>
+              <option value="3">CP3 — Charlie</option>
+              <option value="4">CP4 — Delta</option>
+              <option value="5" selected>CP5 — Echo</option>
             </select>
           </div>
           <div class="box">
             <label for="meta_date">Report Date</label>
             <input type="text" id="meta_date" value="${dates.checkpoint}" oninput="renderFinalReport()" />
-          </div>
-          <div class="box">
-            <label for="meta_lCaptain">{L~CAPTAIN} Tag</label>
-            <input type="text" id="meta_lCaptain" placeholder="<@...>" oninput="renderFinalReport()" />
-          </div>
-          <div class="box">
-            <label id="lbl_lCaptainX" for="meta_lCaptainX">{L~CAPTAIN 5} Tag</label>
-            <input type="text" id="meta_lCaptainX" placeholder="<@...>" oninput="renderFinalReport()" />
-          </div>
-          <div class="box">
-            <label for="meta_supervisor">Supervisor Tag</label>
-            <input type="text" id="meta_supervisor" placeholder="<@...>" oninput="renderFinalReport()" />
           </div>
           <div class="box">
             <label for="meta_status">C.P Status Report</label>
@@ -479,14 +465,6 @@
           <div class="box">
             <label for="meta_date">Report Date</label>
             <input type="text" id="meta_date" value="${dates.colon}" oninput="renderFinalReport()" />
-          </div>
-          <div class="box">
-            <label for="meta_lPatrol">{L. PATROL } Tag</label>
-            <input type="text" id="meta_lPatrol" placeholder="<@...>" oninput="renderFinalReport()" />
-          </div>
-          <div class="box">
-            <label for="meta_supervisor">Supervisor Tag</label>
-            <input type="text" id="meta_supervisor" placeholder="<@...>" oninput="renderFinalReport()" />
           </div>
           <div class="box">
             <label for="meta_observation">Observation</label>
@@ -504,14 +482,6 @@
             <input type="text" id="meta_trainingType" placeholder="TEAM V TEAM" oninput="renderFinalReport()" />
           </div>
           <div class="box">
-            <label for="meta_lTraining">{L. TRAINING} Tag</label>
-            <input type="text" id="meta_lTraining" placeholder="<@...>" oninput="renderFinalReport()" />
-          </div>
-          <div class="box">
-            <label for="meta_supervisor">Supervisor Tag</label>
-            <input type="text" id="meta_supervisor" placeholder="<@...>" oninput="renderFinalReport()" />
-          </div>
-          <div class="box">
             <label for="meta_observation">Observation</label>
             <input type="text" id="meta_observation" value="ARMY ON TOP 🔝" oninput="renderFinalReport()" />
           </div>
@@ -521,8 +491,6 @@
 
     function updateCpMapping() {
       const cpNum = document.getElementById('meta_cp').value;
-      const lbl = document.getElementById('lbl_lCaptainX');
-      if (lbl) lbl.textContent = `{L~CAPTAIN ${cpNum}} Tag`;
       const status = document.getElementById('meta_status');
       if (status && /^CP\d+ was peaceful/i.test(status.value)) {
         status.value = `CP${cpNum} was peaceful and no violence`;
@@ -618,14 +586,14 @@
     function saveRoster() {
       roster = readEditorRoster();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(roster));
-      updateRosterBadges('Local edit');
+      updateRosterBadges();
       closeModal('rosterModal');
     }
 
     function downloadRosterTxt() {
       roster = readEditorRoster();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(roster));
-      updateRosterBadges('Local edit');
+      updateRosterBadges();
 
       const blob = new Blob([formatRosterText(roster)], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -847,9 +815,6 @@ ${fmtList(pGroups[7], '* ')}${othersBlock}
         const cpNum = document.getElementById('meta_cp')?.value || '5';
         const squad = CP_SQUAD_MAP[cpNum] || 'Echo';
         const dateVal = (document.getElementById('meta_date')?.value || '').trim();
-        const lCap = (document.getElementById('meta_lCaptain')?.value || '').trim();
-        const lCapX = (document.getElementById('meta_lCaptainX')?.value || '').trim();
-        const sup = (document.getElementById('meta_supervisor')?.value || '').trim();
         const status = (document.getElementById('meta_status')?.value || '').trim();
         const othersBlock = pGroups.OTHERS.length ? `\n\nOthers\n${fmtList(pGroups.OTHERS, '. ')}` : '';
 
@@ -859,9 +824,6 @@ ${fmtList(pGroups[7], '* ')}${othersBlock}
 DATE : ${dateVal}
 
 [${squad}]
-
-{L~CAPTAIN} : ${lCap}
-{L~CAPTAIN ${cpNum}} : ${lCapX}
 
 DUTY LOCATION: CP${cpNum}
 
@@ -888,14 +850,10 @@ ${status}
 
 ### SPECIAL COMBAT FORCE ON TOP 🔝 🪖
 
-Supervisor: ${sup}
-
 [LEADER SCF] ${FIXED_LEADER_TAG}
 [CO~LEADER SCF] ${FIXED_CO_LEADER_TAG}`;
       } else if (currentType === 'Patrol') {
         const dateVal = (document.getElementById('meta_date')?.value || '').trim();
-        const lPatrol = (document.getElementById('meta_lPatrol')?.value || '').trim();
-        const sup = (document.getElementById('meta_supervisor')?.value || '').trim();
         const obs = (document.getElementById('meta_observation')?.value || '').trim();
         const othersBlock = pGroups.OTHERS.length ? `\n\n**Others**\n${fmtList(pGroups.OTHERS, '• ')}` : '';
 
@@ -903,8 +861,6 @@ Supervisor: ${sup}
 `# {SCF}  PATROL REPORT
 
 Date: ${dateVal}
-
-{L. PATROL } : ${lPatrol}
 
 CARRIER DRIVERS
 
@@ -924,8 +880,6 @@ ${fmtList(pGroups[8], '• ')}
 **Rank 7**
 ${fmtList(pGroups[7], '• ')}${othersBlock}
 
-SUPERVISOR : ${sup}
-
 OBSERVATION:
 
 ${obs}
@@ -935,8 +889,6 @@ ${obs}
       } else if (currentType === 'Training') {
         const dateVal = (document.getElementById('meta_date')?.value || '').trim();
         const trainingType = (document.getElementById('meta_trainingType')?.value || '').trim();
-        const lTraining = (document.getElementById('meta_lTraining')?.value || '').trim();
-        const sup = (document.getElementById('meta_supervisor')?.value || '').trim();
         const obs = (document.getElementById('meta_observation')?.value || '').trim();
         const othersBlock = pGroups.OTHERS.length ? `\n\n**Others**\n${fmtList(pGroups.OTHERS, '• ')}` : '';
 
@@ -946,8 +898,6 @@ ${obs}
 Date: ${dateVal}
 
 {TRAINING TYPE} : ${trainingType}
-
-{L. TRAINING} : ${lTraining}
 
 ATTENDED SOLDIERS 🫡
 
@@ -959,8 +909,6 @@ ${fmtList(pGroups[8], '• ')}
 
 **Rank 7**
 ${fmtList(pGroups[7], '• ')}${othersBlock}
-
-SUPERVISOR : ${sup}
 
 OBSERVATION:
 
