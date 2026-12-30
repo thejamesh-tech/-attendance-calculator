@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SCF Attendance & Report System</title>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -31,15 +30,18 @@
     }
     header h1 { font-size: 1.4rem; font-weight: 700; }
 
-    button {
+    button, .btn-link {
       cursor: pointer; border: none; border-radius: 8px; padding: 10px 16px;
       font-size: 0.9rem; font-weight: 600; transition: 0.15s;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
     }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-primary:hover { background: var(--primary-hover); }
     .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
     .btn-secondary:hover { background: var(--card-hover); }
     .btn-success { background: var(--success); color: #052e16; }
+    .btn-ai { background: #10a37f; color: #fff; }
+    .btn-ai:hover { background: #0d8a6c; }
     .btn-sm { padding: 6px 10px; font-size: 0.8rem; }
 
     .tile-grid {
@@ -56,7 +58,7 @@
     .tile p { font-size: 0.82rem; color: var(--muted); }
 
     .hidden { display: none !important; }
-    .back-bar { margin-bottom: 16px; }
+    .back-bar { margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
 
     .poster-bar, .report-fields-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -79,28 +81,20 @@
     }
     textarea:focus, input:focus, select:focus { outline: 2px solid var(--primary); border-color: transparent; }
 
-    .drop-zone {
-      border: 1.5px dashed var(--border);
-      border-radius: 8px;
-      padding: 8px;
-      margin-bottom: 8px;
-      text-align: center;
-      font-size: 0.78rem;
-      color: var(--muted);
-      cursor: pointer;
-      transition: 0.15s;
+    .ai-helper-bar {
+      background: rgba(16, 163, 127, 0.12);
+      border: 1px solid #10a37f;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
     }
-    .drop-zone.dragover {
-      border-color: var(--primary);
-      background: rgba(59, 130, 246, 0.12);
-      color: var(--text);
-    }
-    .ocr-status {
-      font-size: 0.75rem;
-      color: var(--warning);
-      margin-bottom: 6px;
-      min-height: 1em;
-    }
+    .ai-helper-bar p { font-size: 0.85rem; color: var(--text); }
+    .ai-helper-bar small { display: block; color: var(--muted); font-size: 0.76rem; margin-top: 2px; }
 
     .warning-card {
       background: rgba(245, 158, 11, 0.12); border: 1px solid var(--warning);
@@ -158,12 +152,12 @@
         <div class="tile" onclick="openSession('Training')">
           <div class="tile-icon">🎯</div>
           <h2>Training</h2>
-          <p>Screenshot 1 & Screenshot 2</p>
+          <p>Attendance 1 & Attendance 2</p>
         </div>
         <div class="tile" onclick="openSession('Roadblock')">
           <div class="tile-icon">🚧</div>
           <h2>Roadblock</h2>
-          <p>Screenshot 1 & Screenshot 2</p>
+          <p>Attendance 1 & Attendance 2</p>
         </div>
         <div class="tile" onclick="openSession('Checkpoint')">
           <div class="tile-icon">🛡️</div>
@@ -173,7 +167,7 @@
         <div class="tile" onclick="openSession('Patrol')">
           <div class="tile-icon">🚓</div>
           <h2>Patrol</h2>
-          <p>4 screenshots · 3 of 4 required</p>
+          <p>4 lists · 3 of 4 required</p>
         </div>
       </div>
     </section>
@@ -209,7 +203,17 @@
       <div class="section-label">2. Report Details</div>
       <div id="reportMetaContainer" class="report-fields-grid"></div>
 
-      <div class="section-label">3. Attendance Screenshots & Lists</div>
+      <div class="section-label">3. Attendance Lists</div>
+      <div class="ai-helper-bar">
+        <div>
+          <p><strong>Need to read names from a screenshot?</strong></p>
+          <small>Copies the extraction prompt to your clipboard and opens AI (no login required).</small>
+        </div>
+        <button class="btn-ai btn-sm" id="aiLaunchBtn" onclick="openAiReader()">
+          Copy Prompt & Open AI ↗
+        </button>
+      </div>
+
       <div id="inputContainer" class="input-grid"></div>
 
       <div style="display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap;">
@@ -317,6 +321,10 @@
     const FIXED_LEADER_TAG = '<@1339155351106228235>';
     const FIXED_CO_LEADER_TAG = '<@1548958361188569149>';
 
+    const AI_READER_URL = 'https://chatgpt.com/';
+    const AI_EXTRACTION_PROMPT =
+      'Read all player names visible in this screenshot. Exclude titles/labels like Drop Raider or Cash Runner, ID numbers, and icons. Output ONLY the player names, one per line, with no numbering or extra text.';
+
     const CP_SQUAD_MAP = {
       1: 'Alpha',
       2: 'Bravo',
@@ -324,13 +332,6 @@
       4: 'Delta',
       5: 'Echo'
     };
-
-    const OCR_NOISE_LINES = new Set([
-      'DROP RAIDER',
-      'CASH RUNNER',
-      'ARMY',
-      'SPECIAL COMBAT FORCE'
-    ]);
 
     let roster = emptyRoster();
     let currentType = '';
@@ -342,22 +343,35 @@
 
     const SESSION_CONFIG = {
       Training: {
-        subtitle: 'Present if listed in both Screenshot 1 and Screenshot 2.',
-        fields: ['Screenshot 1', 'Screenshot 2']
+        subtitle: 'Present if listed in both Attendance 1 and Attendance 2.',
+        fields: ['Attendance 1', 'Attendance 2']
       },
       Roadblock: {
-        subtitle: 'Present if listed in both Screenshot 1 and Screenshot 2.',
-        fields: ['Screenshot 1', 'Screenshot 2']
+        subtitle: 'Present if listed in both Attendance 1 and Attendance 2.',
+        fields: ['Attendance 1', 'Attendance 2']
       },
       Checkpoint: {
-        subtitle: 'Present if listed in both Screenshot 1 and Screenshot 2.',
-        fields: ['Screenshot 1', 'Screenshot 2']
+        subtitle: 'Present if listed in both Attendance 1 and Attendance 2.',
+        fields: ['Attendance 1', 'Attendance 2']
       },
       Patrol: {
-        subtitle: 'Present if listed in at least 3 of the 4 screenshots (order does not matter).',
-        fields: ['Screenshot 1', 'Screenshot 2', 'Screenshot 3', 'Screenshot 4']
+        subtitle: 'Present if listed in at least 3 of the 4 lists (order does not matter).',
+        fields: ['List 1', 'List 2', 'List 3', 'List 4']
       }
     };
+
+    function openAiReader() {
+      const btn = document.getElementById('aiLaunchBtn');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(AI_EXTRACTION_PROMPT).catch(() => {});
+      }
+      if (btn) {
+        const prev = btn.textContent;
+        btn.textContent = 'Prompt Copied! Opening AI...';
+        setTimeout(() => { btn.textContent = prev; }, 2500);
+      }
+      window.open(AI_READER_URL, '_blank', 'noopener,noreferrer');
+    }
 
     function emptyRoster() {
       return { 9: [], 8: [], 7: [] };
@@ -556,140 +570,11 @@
         div.className = 'box';
         div.innerHTML = `
           <label for="field_${idx}">${label}</label>
-          <div class="drop-zone" id="drop_${idx}" onclick="document.getElementById('img_${idx}').click()">
-            Drop screenshot, paste (Ctrl+V), or click to upload
-            <input type="file" id="img_${idx}" accept="image/*" class="hidden" />
-          </div>
-          <div class="ocr-status" id="status_${idx}"></div>
-          <textarea id="field_${idx}" rows="6" placeholder="Extracted names appear here (or paste manually)..."></textarea>
+          <small>Paste one name per line, numbered, or space-separated.</small>
+          <textarea id="field_${idx}" rows="6" placeholder="Paste ${label} names..."></textarea>
         `;
         container.appendChild(div);
-        bindImageInput(idx);
       });
-    }
-
-    function bindImageInput(idx) {
-      const zone = document.getElementById(`drop_${idx}`);
-      const fileInput = document.getElementById(`img_${idx}`);
-      const textarea = document.getElementById(`field_${idx}`);
-
-      fileInput.addEventListener('change', (e) => {
-        const file = e.target.files[0];
-        if (file) runOcrOnBox(file, idx);
-        e.target.value = '';
-      });
-
-      zone.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        zone.classList.add('dragover');
-      });
-      zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
-      zone.addEventListener('drop', (e) => {
-        e.preventDefault();
-        zone.classList.remove('dragover');
-        const file = [...e.dataTransfer.files].find(f => f.type.startsWith('image/'));
-        if (file) runOcrOnBox(file, idx);
-      });
-
-      textarea.addEventListener('paste', (e) => {
-        const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
-        if (item) {
-          e.preventDefault();
-          runOcrOnBox(item.getAsFile(), idx);
-        }
-      });
-    }
-
-    async function buildProcessedCanvas(bitmap, mode, scale = 2.5) {
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(bitmap.width * scale);
-      canvas.height = Math.round(bitmap.height * scale);
-
-      const ctx = canvas.getContext('2d');
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-
-      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const d = img.data;
-
-      for (let i = 0; i < d.length; i += 4) {
-        const r = d[i], g = d[i + 1], b = d[i + 2];
-        if (mode === 'tagMask') {
-          const isGreenOrBright = (g > 105 && g >= r * 1.02) || (r > 165 && g > 165 && b > 165);
-          const v = isGreenOrBright ? 0 : 255;
-          d[i] = d[i + 1] = d[i + 2] = v;
-        } else {
-          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-          const boosted = Math.max(0, Math.min(255, (lum - 110) * 2.1 + 128));
-          const v = boosted < 135 ? 0 : 255;
-          d[i] = d[i + 1] = d[i + 2] = v;
-        }
-      }
-
-      ctx.putImageData(img, 0, 0);
-      return canvas;
-    }
-
-    function cleanOcrLines(rawText) {
-      const allRosterNames = [...roster[9], ...roster[8], ...roster[7]];
-      return rawText
-        .split(/\r?\n/)
-        .map(l => l.replace(/[^a-zA-Z0-9\s'-]/g, ' ').replace(/\s+/g, ' ').trim())
-        .filter(l => {
-          if (!l || l.length < 3) return false;
-          const upper = l.toUpperCase();
-          if (OCR_NOISE_LINES.has(upper)) return false;
-          if (/^\d+$/.test(upper)) return false;
-          return true;
-        })
-        .flatMap(l => parseList(l, allRosterNames));
-    }
-
-    async function runOcrOnBox(file, idx) {
-      const statusEl = document.getElementById(`status_${idx}`);
-      const textarea = document.getElementById(`field_${idx}`);
-
-      statusEl.textContent = 'Preparing screenshot (Pass 1/2)...';
-      try {
-        const bitmap = await createImageBitmap(file);
-        const maskCanvas = await buildProcessedCanvas(bitmap, 'tagMask', 2.6);
-        const contrastCanvas = await buildProcessedCanvas(bitmap, 'contrast', 2.6);
-
-        const pass1 = await Tesseract.recognize(maskCanvas, 'eng', {
-          logger: (m) => {
-            if (m.status === 'recognizing text') {
-              statusEl.textContent = `Pass 1/2 (tag mask): ${Math.round(m.progress * 100)}%`;
-            }
-          }
-        });
-
-        statusEl.textContent = 'Preparing screenshot (Pass 2/2)...';
-        const pass2 = await Tesseract.recognize(contrastCanvas, 'eng', {
-          logger: (m) => {
-            if (m.status === 'recognizing text') {
-              statusEl.textContent = `Pass 2/2 (contrast): ${Math.round(m.progress * 100)}%`;
-            }
-          }
-        });
-
-        const mergedLines = [
-          ...cleanOcrLines(pass1.data.text || ''),
-          ...cleanOcrLines(pass2.data.text || '')
-        ];
-
-        const existing = textarea.value
-          .split(/\r?\n/)
-          .map(l => normalizeName(l))
-          .filter(Boolean);
-
-        const combined = [...new Set([...existing, ...mergedLines])];
-        textarea.value = combined.join('\n');
-
-        statusEl.textContent = `Extracted ${combined.length} names. Review before checking attendance.`;
-      } catch (err) {
-        statusEl.textContent = 'Could not read image. Try a closer crop or paste names.';
-      }
     }
 
     function goHome() {
@@ -702,8 +587,6 @@
       cfg.fields.forEach((_, idx) => {
         const el = document.getElementById(`field_${idx}`);
         if (el) el.value = '';
-        const status = document.getElementById(`status_${idx}`);
-        if (status) status.textContent = '';
       });
       resolvedMerges = {};
       rejectedPairs = new Set();
