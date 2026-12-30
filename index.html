@@ -195,7 +195,7 @@
       </div>
 
       <div id="warningsContainer" class="hidden" style="margin-bottom:20px;">
-        <h3 style="margin-bottom:10px; color:var(--warning);">Please check (possible typos)</h3>
+        <h3 style="margin-bottom:10px; color:var(--warning);">Please check (possible roster matches / typos)</h3>
         <div id="warningsList"></div>
       </div>
 
@@ -500,8 +500,8 @@
             <input type="text" id="meta_date" value="${dates.colon}" oninput="renderFinalReport()" />
           </div>
           <div class="box">
-            <label for="meta_trainingType">{TRAINING TYPE}</label>
-            <input type="text" id="meta_trainingType" placeholder="e.g. SHOOTING TRAINING" oninput="renderFinalReport()" />
+            <label for="meta_trainingType">{TRAINING TYPE} :</label>
+            <input type="text" id="meta_trainingType" placeholder="e.g. TEAM V TEAM" oninput="renderFinalReport()" />
           </div>
           <div class="box">
             <label for="meta_lTraining">{L. TRAINING} Tag</label>
@@ -663,20 +663,58 @@
       return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     }
 
-    function findClosestRosterName(candidate, sortedRoster) {
-      let best = null;
-      let bestDist = Infinity;
-      for (const rName of sortedRoster) {
-        if (Math.abs(rName.length - candidate.length) > 2) continue;
-        const dist = levenshtein(candidate, rName);
-        const maxLen = Math.max(rName.length, candidate.length);
-        const threshold = maxLen <= 5 ? 1 : 2;
-        if (dist <= threshold && dist < bestDist) {
-          best = rName;
-          bestDist = dist;
+    function levenshtein(a, b) {
+      const m = a.length, n = b.length;
+      const dp = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+      for (let i = 0; i <= m; i++) dp[i][0] = i;
+      for (let j = 0; j <= n; j++) dp[0][j] = j;
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
         }
       }
-      return best;
+      return dp[m][n];
+    }
+
+    function tokenizeName(name) {
+      return normalizeName(name).split(' ').filter(t => t.length > 1);
+    }
+
+    function similarityScore(input, rosterName) {
+      if (input === rosterName) return 1;
+
+      const dist = levenshtein(input, rosterName);
+      const maxLen = Math.max(input.length, rosterName.length);
+      const levSim = maxLen ? 1 - dist / maxLen : 0;
+
+      const aTokens = tokenizeName(input);
+      const bTokens = tokenizeName(rosterName);
+      if (!aTokens.length || !bTokens.length) return levSim;
+
+      const overlap = aTokens.filter(t =>
+        bTokens.some(rt => rt === t || (t.length >= 4 && (rt.startsWith(t) || t.startsWith(rt))))
+      ).length;
+      const tokenSim = overlap / Math.max(aTokens.length, bTokens.length);
+
+      const reversedInput = [...aTokens].reverse().join(' ');
+      const revDist = levenshtein(reversedInput, rosterName);
+      const revSim = maxLen ? 1 - revDist / maxLen : 0;
+
+      return Math.max(levSim, tokenSim * 0.92, revSim * 0.95);
+    }
+
+    function findBestRosterMatch(candidate, rosterNames) {
+      let best = null;
+      let bestScore = 0;
+      for (const rName of rosterNames) {
+        const score = similarityScore(candidate, rName);
+        if (score > bestScore) {
+          bestScore = score;
+          best = rName;
+        }
+      }
+      return best ? { match: best, score: bestScore } : null;
     }
 
     function parseList(raw, rosterNames = []) {
@@ -703,39 +741,23 @@
         const leftovers = working.trim().split(/\s+/).filter(Boolean);
         if (leftovers.length) {
           const joinedLeftover = leftovers.join(' ');
-          const typoMatch = findClosestRosterName(joinedLeftover, sortedRoster);
-          matched.push(typoMatch || joinedLeftover);
+          const best = findBestRosterMatch(joinedLeftover, sortedRoster);
+          if (best && best.score >= 0.86) {
+            matched.push(best.match);
+          } else {
+            matched.push(joinedLeftover);
+          }
         }
         results.push(...matched);
       }
       return results.filter(Boolean);
     }
 
-    function levenshtein(a, b) {
-      const m = a.length, n = b.length;
-      const dp = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
-      for (let i = 0; i <= m; i++) dp[i][0] = i;
-      for (let j = 0; j <= n; j++) dp[0][j] = j;
-      for (let i = 1; i <= m; i++) {
-        for (let j = 1; j <= n; j++) {
-          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
-        }
-      }
-      return dp[m][n];
-    }
-
-    function isLikelyTypo(a, b) {
-      if (a === b) return false;
-      const dist = levenshtein(a, b);
-      const maxLen = Math.max(a.length, b.length);
-      return maxLen <= 5 ? dist === 1 : dist <= 2;
-    }
-
     function getRank(name) {
-      if (roster[9].includes(name)) return 9;
-      if (roster[8].includes(name)) return 8;
-      if (roster[7].includes(name)) return 7;
+      const resolved = resolvedMerges[name] || name;
+      if (roster[9].includes(resolved)) return 9;
+      if (roster[8].includes(resolved)) return 8;
+      if (roster[7].includes(resolved)) return 7;
       return 'OTHERS';
     }
 
@@ -923,7 +945,7 @@ ${obs}
 
 Date: ${dateVal}
 
-${trainingType}
+{TRAINING TYPE} : ${trainingType}
 
 {L. TRAINING} : ${lTraining}
 
@@ -1000,20 +1022,20 @@ ${obs}
 
       const warnings = [];
       const seenPair = new Set();
-      const candidates = [...new Set([...allNames, ...allRosterNames])];
 
       for (const name of allNames) {
-        if (allRosterNames.includes(name)) continue;
-        for (const other of candidates) {
-          if (name === other) continue;
-          const key = [name, other].sort().join('||');
+        if (allRosterNames.includes(name) || resolvedMerges[name]) continue;
+        const best = findBestRosterMatch(name, allRosterNames);
+        if (best && best.score >= 0.65) {
+          const key = [name, best.match].sort().join('||');
           if (seenPair.has(key) || rejectedPairs.has(key)) continue;
-          if (isLikelyTypo(name, other)) {
-            seenPair.add(key);
-            const target = allRosterNames.includes(other) ? other : name;
-            const source = target === other ? name : other;
-            warnings.push({ source, target, key });
-          }
+          seenPair.add(key);
+          warnings.push({
+            source: name,
+            target: best.match,
+            score: Math.round(best.score * 100),
+            key
+          });
         }
       }
 
@@ -1066,7 +1088,7 @@ ${obs}
         const card = document.createElement('div');
         card.className = 'warning-card';
         card.innerHTML = `
-          <p><strong>${w.source}</strong> looks like <strong>${w.target}</strong>. Same person?</p>
+          <p><strong>${w.source}</strong> looks like roster member <strong>${w.target}</strong> (${w.score}% match). Same person?</p>
           <div class="warning-actions">
             <button class="btn-success btn-sm" onclick="mergeNames('${w.source.replace(/'/g, "\\'")}', '${w.target.replace(/'/g, "\\'")}')">Same person</button>
             <button class="btn-secondary btn-sm" onclick="keepSeparate('${w.key.replace(/'/g, "\\'")}')">Different person</button>
