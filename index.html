@@ -204,15 +204,15 @@
       <div id="reportMetaContainer" class="report-fields-grid"></div>
 
       <div class="section-label">3. Attendance Lists</div>
-      <div class="ai-helper-bar">
+            <div class="ai-helper-bar">
         <div>
-          <p><strong>Need to read names from a screenshot?</strong></p>
-          <small>Copies the extraction prompt to your clipboard and opens AI (no login required).</small>
+          <p>Click the button below to post your screenshot and generate names.</p>
         </div>
         <button class="btn-ai btn-sm" id="aiLaunchBtn" onclick="openAiReader()">
           Copy Prompt & Open AI ↗
         </button>
       </div>
+
 
       <div id="inputContainer" class="input-grid"></div>
 
@@ -324,6 +324,8 @@
     const AI_READER_URL = 'https://chatgpt.com/';
     const AI_EXTRACTION_PROMPT =
       'Read all player names visible in this screenshot. Exclude titles/labels like Drop Raider or Cash Runner, ID numbers, and icons. Output ONLY the player names, one per line, with no numbering or extra text.';
+
+    const LINE_NOISE_TOKENS = new Set(['SINCE', 'DM', 'DMS', 'LATE', 'FROM', 'VIA', 'AND']);
 
     const CP_SQUAD_MAP = {
       1: 'Alpha',
@@ -672,6 +674,10 @@
         .toUpperCase();
     }
 
+    function compactKey(str) {
+      return normalizeName(str).replace(/\s+/g, '');
+    }
+
     function escapeRegex(str) {
       return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     }
@@ -741,9 +747,16 @@
       const sortedRoster = [...new Set(rosterNames.map(n => normalizeName(n)).filter(Boolean))]
         .sort((a, b) => b.length - a.length);
 
+      const compactMap = new Map();
+      for (const rName of sortedRoster) {
+        compactMap.set(compactKey(rName), rName);
+      }
+
       for (const line of lines) {
         let working = ' ' + normalizeName(line) + ' ';
         const matched = [];
+
+        // 1. Exact whole-name matches first (longest first)
         for (const rName of sortedRoster) {
           const pattern = new RegExp(`(^|\\s)${escapeRegex(rName)}(?=\\s|$)`, 'g');
           if (pattern.test(working)) {
@@ -751,19 +764,55 @@
             working = working.replace(pattern, ' ');
           }
         }
-        const leftovers = working.trim().split(/\s+/).filter(Boolean);
-        if (leftovers.length) {
-          const joinedLeftover = leftovers.join(' ');
-          const best = findBestRosterMatch(joinedLeftover, sortedRoster);
-          if (best && best.score >= 0.86) {
-            matched.push(best.match);
+
+        // 2. Sliding-window scan on remaining tokens (catches typos, squashed names & notes)
+        const tokens = working.trim().split(/\s+/).filter(t => t && !LINE_NOISE_TOKENS.has(t));
+        let i = 0;
+
+        while (i < tokens.length) {
+          let consumed = 0;
+          let bestMatch = null;
+          let bestScore = 0;
+
+          for (const size of [3, 2, 1]) {
+            if (i + size > tokens.length) continue;
+            const chunk = tokens.slice(i, i + size).join(' ');
+            const compactChunk = compactKey(chunk);
+
+            if (compactMap.has(compactChunk)) {
+              bestMatch = compactMap.get(compactChunk);
+              bestScore = 1;
+              consumed = size;
+              break;
+            }
+
+            const candidate = findBestRosterMatch(chunk, sortedRoster);
+            if (candidate && candidate.score > bestScore && (size >= 2 || chunk.length >= 5)) {
+              bestScore = candidate.score;
+              bestMatch = candidate.match;
+              consumed = size;
+            }
+          }
+
+          if (bestMatch && bestScore >= 0.76) {
+            matched.push(bestMatch);
+            i += consumed;
+          } else if (
+            i + 1 < tokens.length &&
+            (findBestRosterMatch(`${tokens[i]} ${tokens[i + 1]}`, sortedRoster)?.score || 0) >= 0.58
+          ) {
+            matched.push(`${tokens[i]} ${tokens[i + 1]}`);
+            i += 2;
           } else {
-            matched.push(joinedLeftover);
+            matched.push(tokens[i]);
+            i += 1;
           }
         }
+
         results.push(...matched);
       }
-      return results.filter(Boolean);
+
+      return [...new Set(results.filter(Boolean))];
     }
 
     function getRank(name) {
@@ -1015,7 +1064,9 @@ ${obs}
       for (const name of allNames) {
         if (allRosterNames.includes(name) || resolvedMerges[name]) continue;
         const best = findBestRosterMatch(name, allRosterNames);
-        if (best && best.score >= 0.65) {
+        const wordCount = name.split(/\s+/).filter(Boolean).length;
+        const threshold = wordCount <= 2 ? 0.58 : 0.65;
+        if (best && best.score >= threshold) {
           const key = [name, best.match].sort().join('||');
           if (seenPair.has(key) || rejectedPairs.has(key)) continue;
           seenPair.add(key);
