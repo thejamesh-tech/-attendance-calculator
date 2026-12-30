@@ -57,6 +57,10 @@
     .hidden { display: none !important; }
     .back-bar { margin-bottom: 16px; }
 
+    .poster-bar {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px; margin-bottom: 16px;
+    }
     .input-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
       gap: 16px; margin-bottom: 16px;
@@ -67,12 +71,12 @@
     }
     .box label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.9rem; }
     .box small { display: block; color: var(--muted); margin-bottom: 8px; font-size: 0.78rem; }
-    textarea, input[type="password"] {
+    textarea, input[type="password"], input[type="text"], select {
       width: 100%; background: #0f172a; color: var(--text);
       border: 1px solid var(--border); border-radius: 8px; padding: 10px;
       font-size: 0.88rem; resize: vertical;
     }
-    textarea:focus, input:focus { outline: 2px solid var(--primary); border-color: transparent; }
+    textarea:focus, input:focus, select:focus { outline: 2px solid var(--primary); border-color: transparent; }
 
     .warning-card {
       background: rgba(245, 158, 11, 0.12); border: 1px solid var(--warning);
@@ -154,6 +158,25 @@
 
       <h2 id="sessionTitle" style="margin-bottom:4px;"></h2>
       <p id="sessionSubtitle" style="color:var(--muted); font-size:0.88rem; margin-bottom:16px;"></p>
+
+      <div class="poster-bar">
+        <div class="box">
+          <label for="posterName">Your In-Game Name (Poster)</label>
+          <small>Added automatically to Present attendance.</small>
+          <input type="text" id="posterName" placeholder="e.g. MR OLAMIDEX" oninput="savePosterInfo()" />
+        </div>
+        <div class="box">
+          <label for="posterRank">Your Rank (Poster)</label>
+          <small>Used if your name is not in roster.txt.</small>
+          <select id="posterRank" onchange="savePosterInfo()">
+            <option value="AUTO">Auto (from roster.txt)</option>
+            <option value="9">Rank 9</option>
+            <option value="8">Rank 8</option>
+            <option value="7">Rank 7</option>
+            <option value="OTHERS">Others</option>
+          </select>
+        </div>
+      </div>
 
       <div id="inputContainer" class="input-grid"></div>
 
@@ -250,6 +273,7 @@
   <script>
     const LEADER_PIN = '0000';
     const STORAGE_KEY = 'attendance_shared_roster_v1';
+    const POSTER_KEY = 'attendance_poster_info_v1';
     const ROSTER_FILE_URL = './roster.txt';
 
     let roster = loadLocalRoster();
@@ -271,16 +295,27 @@
         fields: ['Attendance 1', 'Attendance 2']
       },
       Patrol: {
-        subtitle: 'Patrol check across First, P3, P5, and Last. A name must appear in all four to be present.',
+        subtitle: 'Present if in P3 and P5, OR in First and Last plus either P3 or P5.',
         fields: ['First', 'P3', 'P5', 'Last']
       }
     };
 
     function defaultRoster() {
       return {
-        9: ['EMMA ELI', 'OLA MIDE', 'AJI KE'],
-        8: ['IBU KUN', 'JI DEH', 'OKI KI'],
-        7: ['ORI MI', 'DE JI', 'XO XO']
+        9: [
+          'MR OLAMIDEX', 'YDK DOEVIL', 'MS CHERISH', 'DELIA VALMONT', 'SINCE DML',
+          'LAST PROMISE', 'HI DEE', 'OG SHINING', 'ELI JAH', 'BLACK NOIR'
+        ],
+        8: [
+          'RU DZZ', 'MRR PRINCE', 'TOXIC DESSYTAIWO', 'BHUT MESS', 'ASHFORD DIANNE',
+          'SMART SZN', 'ASHFORD CHASE', 'HIS EXCELLENCEY', 'SEXY SARAH', 'ALICE HUSSLA',
+          'CUMRADE EZIKIELCHAD', 'RASS DAWA', 'GHOSTT DOLLY', 'DEWARREN DARIN', 'JIMMY BLISS'
+        ],
+        7: [
+          'FIGHTER KING', 'MIKO VALMONT', 'MS ASANWA', 'CHIBOY LEO', 'MR REDINGTON',
+          'TRIPPLEB ROUND', 'ENZIE NAJEE', 'ELIAS CHAUKE', 'ASHFORD ANDREW', 'LITTLE MAZI',
+          'SIR HANDSOME', 'PRISCY LUXE', 'SHAYLA ADEX', 'SIR DAROLD', 'DECLAN LAROSLAV'
+        ]
       };
     }
 
@@ -290,6 +325,24 @@
         if (raw) return JSON.parse(raw);
       } catch (e) {}
       return defaultRoster();
+    }
+
+    function loadPosterInfo() {
+      try {
+        const raw = localStorage.getItem(POSTER_KEY);
+        if (!raw) return;
+        const info = JSON.parse(raw);
+        if (info.name) document.getElementById('posterName').value = info.name;
+        if (info.rank) document.getElementById('posterRank').value = info.rank;
+      } catch (e) {}
+    }
+
+    function savePosterInfo() {
+      const info = {
+        name: document.getElementById('posterName').value,
+        rank: document.getElementById('posterRank').value
+      };
+      localStorage.setItem(POSTER_KEY, JSON.stringify(info));
     }
 
     function parseRosterText(text) {
@@ -355,6 +408,8 @@
       document.getElementById('resultsView').classList.add('hidden');
       document.getElementById('warningsContainer').classList.add('hidden');
 
+      loadPosterInfo();
+
       const cfg = SESSION_CONFIG[type];
       document.getElementById('sessionTitle').textContent = type;
       document.getElementById('sessionSubtitle').textContent = cfg.subtitle;
@@ -366,7 +421,7 @@
         div.className = 'box';
         div.innerHTML = `
           <label for="field_${idx}">${label}</label>
-          <small>Paste one per line or numbered on one line (e.g. 1. John Doe 2. Jane Doe)</small>
+          <small>Paste one per line, numbered on one line, or space-separated roster names.</small>
           <textarea id="field_${idx}" rows="6" placeholder="Paste ${label} names..."></textarea>
         `;
         container.appendChild(div);
@@ -459,6 +514,7 @@
 
     function normalizeName(str) {
       return str
+        .replace(/[\u200B-\u200F\uFEFF]/g, '')
         .replace(/^\d+[\.\)\-\s]+/, '')
         .replace(/[^a-zA-Z0-9\s\-']/g, '')
         .replace(/\s+/g, ' ')
@@ -466,10 +522,66 @@
         .toUpperCase();
     }
 
-    function parseList(raw) {
+    function escapeRegex(str) {
+      return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function findClosestRosterName(candidate, sortedRoster) {
+      let best = null;
+      let bestDist = Infinity;
+      for (const rName of sortedRoster) {
+        if (Math.abs(rName.length - candidate.length) > 2) continue;
+        const dist = levenshtein(candidate, rName);
+        const maxLen = Math.max(rName.length, candidate.length);
+        const threshold = maxLen <= 5 ? 1 : 2;
+        if (dist <= threshold && dist < bestDist) {
+          best = rName;
+          bestDist = dist;
+        }
+      }
+      return best;
+    }
+
+    function parseList(raw, rosterNames = []) {
       if (!raw || !raw.trim()) return [];
-      const expanded = raw.replace(/\s+(\d+[\.\)]\s*)/g, '\n$1');
-      return expanded.split(/[\n,;]+/).map(s => normalizeName(s)).filter(Boolean);
+
+      const normalizedBlock = raw
+        .replace(/[\u200B-\u200F\uFEFF]/g, '')
+        .replace(/\s+(\d+[\.\)]\s*)/g, '\n$1');
+
+      const lines = normalizedBlock.split(/[\n,;]+/).map(l => l.trim()).filter(Boolean);
+      const results = [];
+
+      const sortedRoster = [...new Set(rosterNames.map(n => normalizeName(n)).filter(Boolean))]
+        .sort((a, b) => b.length - a.length);
+
+      for (const line of lines) {
+        let working = ' ' + normalizeName(line) + ' ';
+        const matched = [];
+
+        for (const rName of sortedRoster) {
+          const pattern = new RegExp(`(^|\\s)${escapeRegex(rName)}(?=\\s|$)`, 'g');
+          if (pattern.test(working)) {
+            matched.push(rName);
+            working = working.replace(pattern, ' ');
+          }
+        }
+
+        const leftovers = working.trim().split(/\s+/).filter(Boolean);
+        if (leftovers.length) {
+          const joinedLeftover = leftovers.join(' ');
+          const typoMatch = findClosestRosterName(joinedLeftover, sortedRoster);
+          if (typoMatch) {
+            matched.push(typoMatch);
+          } else {
+            matched.push(joinedLeftover);
+          }
+        }
+
+        results.push(...matched);
+      }
+
+      return results.filter(Boolean);
     }
 
     function levenshtein(a, b) {
@@ -500,16 +612,28 @@
       return 'OTHERS';
     }
 
+    function isPresent(type, fields, foundIn) {
+      if (type === 'Patrol') {
+        const inFirst = foundIn.includes('First');
+        const inP3 = foundIn.includes('P3');
+        const inP5 = foundIn.includes('P5');
+        const inLast = foundIn.includes('Last');
+        return (inP3 && inP5) || (inFirst && inLast && (inP3 || inP5));
+      }
+      return foundIn.length === fields.length;
+    }
+
     function processAttendance() {
       const cfg = SESSION_CONFIG[currentType];
+      const allRosterNames = [...roster[9], ...roster[8], ...roster[7]];
+
       const lists = cfg.fields.map((label, idx) => {
         const raw = document.getElementById(`field_${idx}`).value;
-        const parsed = parseList(raw).map(n => resolvedMerges[n] || n);
+        const parsed = parseList(raw, allRosterNames).map(n => resolvedMerges[n] || n);
         return { label, names: [...new Set(parsed)] };
       });
 
       const allNames = [...new Set(lists.flatMap(l => l.names))];
-      const allRosterNames = [...roster[9], ...roster[8], ...roster[7]];
 
       const warnings = [];
       const seenPair = new Set();
@@ -538,9 +662,25 @@
       allNames.forEach(name => {
         const foundIn = lists.filter(l => l.names.includes(name)).map(l => l.label);
         const rank = getRank(name);
-        if (foundIn.length === cfg.fields.length) present.push({ name, rank, foundIn });
+        if (isPresent(currentType, cfg.fields, foundIn)) present.push({ name, rank, foundIn });
         else absent.push({ name, rank, foundIn });
       });
+
+      // Add poster to Present attendance if provided
+      const rawPosterName = document.getElementById('posterName').value.trim();
+      if (rawPosterName) {
+        const posterClean = normalizeName(rawPosterName);
+        const posterResolved = resolvedMerges[posterClean] || posterClean;
+        const rankChoice = document.getElementById('posterRank').value;
+        const posterRank = rankChoice === 'AUTO'
+          ? getRank(posterResolved)
+          : (rankChoice === 'OTHERS' ? 'OTHERS' : Number(rankChoice));
+
+        const existingIdx = present.findIndex(p => p.name === posterResolved);
+        if (existingIdx === -1) {
+          present.push({ name: posterResolved, rank: posterRank, foundIn: ['Poster'] });
+        }
+      }
 
       const groupByRank = (items) => {
         const groups = { 9: [], 8: [], 7: [], OTHERS: [] };
