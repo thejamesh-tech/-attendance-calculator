@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SCF Attendance & Report Generator</title>
+  <title>SCF Attendance & Report System</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -124,7 +124,7 @@
       <h1>SCF Attendance & Report Generator</h1>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <span id="rosterSourceBadge" class="badge">Source: None</span>
-        <span id="rosterCountBadge" class="badge">Roster: 0</span>
+        <span id="rosterCountBadge" class="badge">TOTAL MEMBERS: 0</span>
         <button class="btn-secondary" onclick="openPinModal()">Update Roster</button>
       </div>
     </header>
@@ -168,7 +168,7 @@
         <div class="box">
           <label for="posterName">Your In-Game Name (Poster)</label>
           <small>Added automatically to Present attendance.</small>
-          <input type="text" id="posterName" placeholder="e.g. COMRADE MERLIN" oninput="savePosterInfo()" />
+          <input type="text" id="posterName" placeholder="e.g. MR OLAMIDEX" oninput="savePosterInfo()" />
         </div>
         <div class="box">
           <label for="posterRank">Your Rank (Poster)</label>
@@ -195,21 +195,21 @@
       </div>
 
       <div id="warningsContainer" class="hidden" style="margin-bottom:20px;">
-        <h3 style="margin-bottom:10px; color:var(--warning);">Please check (possible roster matches / typos)</h3>
+        <h3 style="margin-bottom:10px; color:var(--warning);">Name Verification Required</h3>
         <div id="warningsList"></div>
       </div>
 
       <div id="resultsView" class="hidden">
         <div id="driverSelectorBox" class="box hidden" style="margin-bottom:16px; border-color:var(--warning);">
-          <label style="margin-bottom:4px;">Select Carrier Drivers (from Present list)</label>
-          <small>Choosing a driver updates the generated report immediately.</small>
+          <label style="margin-bottom:4px;">Carrier Drivers</label>
+          <small>Assigned from Present attendance.</small>
           <div id="driverSelectorsGrid" class="report-fields-grid" style="margin-top:8px; margin-bottom:0;"></div>
         </div>
 
         <div class="box output-box" style="margin-bottom:16px; border-color:var(--success);">
           <div class="output-header">
-            <strong>Final Copy-Paste Report</strong>
-            <button class="btn-success btn-sm" onclick="copyText('reportOutput')">Copy Full Report</button>
+            <strong>Final Report</strong>
+            <button class="btn-success btn-sm" onclick="copyText('reportOutput')">Copy Report</button>
           </div>
           <pre id="reportOutput"></pre>
         </div>
@@ -237,7 +237,7 @@
   <div id="pinModal" class="modal-backdrop hidden">
     <div class="modal" style="max-width:360px;">
       <h2>Leader Access</h2>
-      <p style="color:var(--muted); font-size:0.85rem; margin-bottom:12px;">Enter the 4-digit code to edit, upload, or export <code>roster.txt</code>.</p>
+      <p style="color:var(--muted); font-size:0.85rem; margin-bottom:12px;">Enter the 4-digit access code.</p>
       <input type="password" id="pinInput" maxlength="4" placeholder="Enter 4-digit code" />
       <p id="pinError" style="color:var(--danger); font-size:0.82rem; margin-top:6px;" class="hidden">Incorrect code.</p>
       <div class="modal-actions" style="justify-content:flex-end;">
@@ -249,14 +249,14 @@
 
   <div id="rosterModal" class="modal-backdrop hidden">
     <div class="modal">
-      <h2>Update Roster (Read-Only Text File)</h2>
+      <h2>Roster Management</h2>
       <p style="color:var(--muted); font-size:0.85rem; margin-bottom:14px;">
-        Edit ranks below, upload a <code>roster.txt</code> file, or download <code>roster.txt</code> to replace it on your site.
+        Import a <code>roster.txt</code> file, edit ranks, or export <code>roster.txt</code>.
       </p>
 
       <div class="box" style="margin-bottom:12px;">
-        <label>Upload Roster File (.txt)</label>
-        <small>Uses headers like (RANK 9), (RANK 8), (RANK 7).</small>
+        <label>Import Roster File (.txt)</label>
+        <small>Format: (RANK 9), (RANK 8), (RANK 7).</small>
         <input type="file" id="rosterFileInput" accept=".txt" onchange="handleRosterUpload(event)" style="font-size:0.85rem;" />
       </div>
 
@@ -276,10 +276,10 @@
       </div>
 
       <div class="modal-actions">
-        <button class="btn-secondary" onclick="downloadRosterTxt()">Download roster.txt</button>
+        <button class="btn-secondary" onclick="downloadRosterTxt()">Export roster.txt</button>
         <div style="display:flex; gap:8px;">
           <button class="btn-secondary" onclick="closeModal('rosterModal')">Cancel</button>
-          <button class="btn-primary" onclick="saveRoster()">Save Local</button>
+          <button class="btn-primary" onclick="saveRoster()">Save</button>
         </div>
       </div>
     </div>
@@ -287,8 +287,8 @@
 
   <script>
     const LEADER_PIN = '0000';
-    const STORAGE_KEY = 'attendance_shared_roster_v1';
-    const POSTER_KEY = 'attendance_poster_info_v1';
+    const STORAGE_KEY = 'scf_roster_cache_v1';
+    const POSTER_KEY = 'scf_poster_info_v1';
     const ROSTER_FILE_URL = './roster.txt';
 
     const FIXED_LEADER_TAG = '<@1339155351106228235>';
@@ -312,19 +312,19 @@
 
     const SESSION_CONFIG = {
       Training: {
-        subtitle: 'A name must be in both Attendance 1 and Attendance 2 to be present.',
+        subtitle: 'Present if listed in both Attendance 1 and Attendance 2.',
         fields: ['Attendance 1', 'Attendance 2']
       },
       Roadblock: {
-        subtitle: 'A name must be in both Attendance 1 and Attendance 2 to be present.',
+        subtitle: 'Present if listed in both Attendance 1 and Attendance 2.',
         fields: ['Attendance 1', 'Attendance 2']
       },
       Checkpoint: {
-        subtitle: 'A name must be in both Attendance 1 and Attendance 2 to be present.',
+        subtitle: 'Present if listed in both Attendance 1 and Attendance 2.',
         fields: ['Attendance 1', 'Attendance 2']
       },
       Patrol: {
-        subtitle: 'Present if in P3 and P5, OR in First and Last plus either P3 or P5.',
+        subtitle: 'Present if in P3 and P5, or in First and Last with either P3 or P5.',
         fields: ['First', 'P3', 'P5', 'Last']
       }
     };
@@ -420,7 +420,7 @@
 
     function updateRosterBadges(sourceLabel) {
       const total = roster[9].length + roster[8].length + roster[7].length;
-      document.getElementById('rosterCountBadge').textContent = `Roster: ${total}`;
+      document.getElementById('rosterCountBadge').textContent = `TOTAL MEMBERS: ${total}`;
       if (sourceLabel) document.getElementById('rosterSourceBadge').textContent = `Source: ${sourceLabel}`;
     }
 
@@ -459,15 +459,15 @@
           </div>
           <div class="box">
             <label for="meta_lCaptain">{L~CAPTAIN} Tag</label>
-            <input type="text" id="meta_lCaptain" placeholder="Paste Discord tag <@...>" oninput="renderFinalReport()" />
+            <input type="text" id="meta_lCaptain" placeholder="<@...>" oninput="renderFinalReport()" />
           </div>
           <div class="box">
             <label id="lbl_lCaptainX" for="meta_lCaptainX">{L~CAPTAIN 5} Tag</label>
-            <input type="text" id="meta_lCaptainX" placeholder="Paste Discord tag <@...>" oninput="renderFinalReport()" />
+            <input type="text" id="meta_lCaptainX" placeholder="<@...>" oninput="renderFinalReport()" />
           </div>
           <div class="box">
             <label for="meta_supervisor">Supervisor Tag</label>
-            <input type="text" id="meta_supervisor" placeholder="Paste Discord tag <@...>" oninput="renderFinalReport()" />
+            <input type="text" id="meta_supervisor" placeholder="<@...>" oninput="renderFinalReport()" />
           </div>
           <div class="box">
             <label for="meta_status">C.P Status Report</label>
@@ -482,11 +482,11 @@
           </div>
           <div class="box">
             <label for="meta_lPatrol">{L. PATROL } Tag</label>
-            <input type="text" id="meta_lPatrol" placeholder="Paste Discord tag <@...>" oninput="renderFinalReport()" />
+            <input type="text" id="meta_lPatrol" placeholder="<@...>" oninput="renderFinalReport()" />
           </div>
           <div class="box">
             <label for="meta_supervisor">Supervisor Tag</label>
-            <input type="text" id="meta_supervisor" placeholder="Paste Discord tag <@...>" oninput="renderFinalReport()" />
+            <input type="text" id="meta_supervisor" placeholder="<@...>" oninput="renderFinalReport()" />
           </div>
           <div class="box">
             <label for="meta_observation">Observation</label>
@@ -501,15 +501,15 @@
           </div>
           <div class="box">
             <label for="meta_trainingType">{TRAINING TYPE} :</label>
-            <input type="text" id="meta_trainingType" placeholder="e.g. TEAM V TEAM" oninput="renderFinalReport()" />
+            <input type="text" id="meta_trainingType" placeholder="TEAM V TEAM" oninput="renderFinalReport()" />
           </div>
           <div class="box">
             <label for="meta_lTraining">{L. TRAINING} Tag</label>
-            <input type="text" id="meta_lTraining" placeholder="Paste Discord tag <@...>" oninput="renderFinalReport()" />
+            <input type="text" id="meta_lTraining" placeholder="<@...>" oninput="renderFinalReport()" />
           </div>
           <div class="box">
             <label for="meta_supervisor">Supervisor Tag</label>
-            <input type="text" id="meta_supervisor" placeholder="Paste Discord tag <@...>" oninput="renderFinalReport()" />
+            <input type="text" id="meta_supervisor" placeholder="<@...>" oninput="renderFinalReport()" />
           </div>
           <div class="box">
             <label for="meta_observation">Observation</label>
@@ -557,7 +557,7 @@
         div.className = 'box';
         div.innerHTML = `
           <label for="field_${idx}">${label}</label>
-          <small>Paste one per line, numbered on one line, or space-separated roster names.</small>
+          <small>Line-separated, numbered, or space-separated names.</small>
           <textarea id="field_${idx}" rows="6" placeholder="Paste ${label} names..."></textarea>
         `;
         container.appendChild(div);
@@ -1088,10 +1088,10 @@ ${obs}
         const card = document.createElement('div');
         card.className = 'warning-card';
         card.innerHTML = `
-          <p><strong>${w.source}</strong> looks like roster member <strong>${w.target}</strong> (${w.score}% match). Same person?</p>
+          <p><strong>${w.source}</strong> matches <strong>${w.target}</strong> (${w.score}%). Same person?</p>
           <div class="warning-actions">
-            <button class="btn-success btn-sm" onclick="mergeNames('${w.source.replace(/'/g, "\\'")}', '${w.target.replace(/'/g, "\\'")}')">Same person</button>
-            <button class="btn-secondary btn-sm" onclick="keepSeparate('${w.key.replace(/'/g, "\\'")}')">Different person</button>
+            <button class="btn-success btn-sm" onclick="mergeNames('${w.source.replace(/'/g, "\\'")}', '${w.target.replace(/'/g, "\\'")}')">Confirm</button>
+            <button class="btn-secondary btn-sm" onclick="keepSeparate('${w.key.replace(/'/g, "\\'")}')">Keep separate</button>
           </div>
         `;
         list.appendChild(card);
@@ -1110,7 +1110,7 @@ ${obs}
 
     function copyText(elementId) {
       const text = document.getElementById(elementId).textContent;
-      navigator.clipboard.writeText(text).then(() => alert('Copied to clipboard!'));
+      navigator.clipboard.writeText(text);
     }
   </script>
 </body>
